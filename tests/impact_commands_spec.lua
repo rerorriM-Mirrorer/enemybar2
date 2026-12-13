@@ -120,6 +120,13 @@ handle_command('preview','ghost','100');handle_command('preview','ghost','-1');h
 handle_command('preview','ghost','50','all');handle_command('preview','ghost','bogus')
 assert(preview_args==nil)
 handle_command('preview','switch');assert(preview_args[5]=='switch' and preview_args[6]==true)
+handle_command('preview','fade','a');assert(preview_args[5]=='fade' and preview_args[6]==false)
+-- Target2 bar fade-in: on everywhere by default, per-bar toggle and duration.
+for _,name in ipairs({'target','subtarget','focustarget','aggro'}) do assert(settings[name..'_bar'].fade_in==true and settings[name..'_bar'].fade_in_duration==.3) end
+handle_command('fadein','off','a');assert(settings.aggro_bar.fade_in==false and settings.target_bar.fade_in==true)
+handle_command('fadein','on','a');assert(settings.aggro_bar.fade_in==true)
+handle_command('fade_in_duration','0.5');assert(settings.target_bar.fade_in_duration==.5 and settings.aggro_bar.fade_in_duration==.3)
+handle_command('fade_in_duration','0.3')
 handle_command('preview','kill')
 assert(preview_args[5]=='kill' and preview_args[6]==true)
 handle_command('preview','spark')

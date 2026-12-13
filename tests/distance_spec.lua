@@ -20,6 +20,9 @@ local function primitive(template,settings)
     function p:destroy() self.destroyed=true end
     function p:hover() return false end
     function p:width() end
+    function p:alpha(a) if a then self.a=a end;return self.a end -- Target2 fade-in
+    function p:stroke_alpha(a) self.sa=a end
+    function p:path() end
     objects[#objects+1]=p
     return p
 end

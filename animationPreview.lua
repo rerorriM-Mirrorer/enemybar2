@@ -18,11 +18,21 @@ function preview.start(frame,x,y,hpp,mode,main_bar)
     options.pos={x=x,y=y};options.ghost_hit=mode=='ghost' or mode=='kill'
     if mode=='spark' then options.death_spark=true end
     local label=({hp='HP Preview',ghost='Ghost Preview',heal='Healing Preview',kill='Killing Hit Preview',spark='Death Sparkle Preview',
-        switch='Target Switch Preview'})[mode]
+        switch='Target Switch Preview',fade='Fade-in Preview'})[mode]
     options.show_dist,options.show_target,options.show_target_icon=false,mode=='switch',false
+    -- A: Target2. HP/ghost/kill previews start fully visible so their timing is
+    -- judged on its own; the fade-in shows on 'switch' and its own 'fade' preview.
+    options.fade_in=(mode=='switch' or mode=='fade') and frame.fade_in~=false
     options.show_action,options.show_debuff=false,false
     local b=bars.new(options,main_bar~=false)
     local death=mode=='kill' or mode=='spark'
+    if mode=='fade' then
+        bars.update_target(b,label,72,0,nil,'preview')
+        active={bar=b,expires=os.clock()+preview.FadeCycles*(preview.FadeShown+preview.FadeHidden),
+            fade_start=os.clock()}
+        preview.update()
+        return
+    end
     if mode=='switch' then
         -- A: Target1. The target name changes every SwitchEvery seconds so the
         -- fade can be judged without a fight; the bar itself stays still.
@@ -47,15 +57,28 @@ end
 preview.SwitchNames={'Clairvaux','Myrr','Cioara'}
 preview.SwitchEvery=1.5 -- seconds per name
 preview.SwitchCount=4   -- names shown before the preview closes
+-- Tunables for `preview fade`: the bar appears FadeCycles times.
+preview.FadeShown=1.5   -- seconds visible each time
+preview.FadeHidden=0.6  -- seconds hidden between appearances
+preview.FadeCycles=3
 local switch_colors={{red=102,green=255,blue=255},{red=102,green=255,blue=255},{red=255,green=255,blue=255}}
 function preview.update()
     if not active then return end
     if os.clock()>=active.expires then preview.clear();return end
+    if active.fade_start then
+        local t=(os.clock()-active.fade_start)%(preview.FadeShown+preview.FadeHidden)
+        if t<preview.FadeShown then
+            bars.show(active.bar);bars.update_target(active.bar,'Fade-in Preview',72,0,nil,'preview')
+            bars.apply_fade(active.bar)
+        else bars.hide(active.bar) end
+        return
+    end
     bars.show(active.bar)
     if active.switch_start then
         local step=math.floor((os.clock()-active.switch_start)/preview.SwitchEvery)
         local i=step%#preview.SwitchNames+1
         bars.update_enmity(active.bar,preview.SwitchNames[i],switch_colors[i])
     end
+    bars.apply_fade(active.bar)
 end
 return preview

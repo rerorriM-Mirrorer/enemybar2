@@ -25,7 +25,7 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 _addon.name = 'enemybar2'
 _addon.author = 'mmckee,akaden,A'
-_addon.version = '1.1.1-a.20261213.24'
+_addon.version = '1.1.1-a.20261213.25'
 _addon.language = 'English'
 _addon.commands = {'enemybar','eb'}
 
@@ -128,6 +128,7 @@ function initialize_bars()
     aggro_bars = {}
     for i = 1, settings.aggro_bar.count do
         aggro_bars[i] = bars.new(settings.aggro_bar)
+        aggro_bars[i].fade_on_change = false -- rows re-sort by HP; fade only when a row appears
         bars.move(aggro_bars[i], settings.aggro_bar.pos.x, y)
         if settings.aggro_bar.stack_dir == 'down' then
             y = y + settings.aggro_bar.stack_padding
@@ -731,9 +732,9 @@ function handle_command(c, ...)
         local name=normalize_bar_name(frame_arg or 't')
         local low,high=1,100
         if args[1]=='ghost' then low,high=0,99 end
-        if not S{'ghost','hp','heal','kill','spark','switch'}:contains(args[1]) or not name or name=='all' or
+        if not S{'ghost','hp','heal','kill','spark','switch','fade'}:contains(args[1]) or not name or name=='all' or
             (numeric_arg and (not hpp or hpp<low or hpp>high or hpp~=math.floor(hpp))) then
-            windower.add_to_chat(123,'EnemyBar: preview ghost [0..99] [bar], preview heal/kill/spark/switch [bar], preview hp <1..100> [bar], or preview off');return
+            windower.add_to_chat(123,'EnemyBar: preview ghost [0..99] [bar], preview heal/kill/spark/switch/fade [bar], preview hp <1..100> [bar], or preview off');return
         end
         if state.in_cs then windower.add_to_chat(123,'EnemyBar: preview unavailable during cutscenes');return end
         local frame=settings[name..'_bar']
@@ -752,14 +753,14 @@ function handle_command(c, ...)
         return
     end
     local aliases={near='distance_near',far='distance_far',targetof='show_target',targeticon='show_target_icon',action='show_action',
-        distance='show_dist',debuffs='show_debuff',fontsize='font_size',spacing='stack_padding',edit='setup',move='setup'}
+        distance='show_dist',debuffs='show_debuff',fadein='fade_in',fontsize='font_size',spacing='stack_padding',edit='setup',move='setup'}
     c=aliases[c] or c
     if c=='hide' then return handle_command('set','show',args[1] or 't','off') end
     if c=='show' and (#args==0 or (#args==1 and normalize_bar_name(args[1]))) then
         return handle_command('set','show',args[1] or 't','on')
     end
     local toggles=S{'show_target','show_target_icon','show_action','show_dist','show_debuff',
-        'bold','italic','bounds','damage_trail','healing_effect','text_effect','hit_shake','low_hp_pulse','ghost_hit','ghost_glow','underbar_glow','ghost_glow_flicker','healing_glow','death_spark'}
+        'bold','italic','bounds','damage_trail','healing_effect','text_effect','hit_shake','low_hp_pulse','ghost_hit','ghost_glow','underbar_glow','ghost_glow_flicker','healing_glow','death_spark','fade_in'}
     if toggles:contains(c) and (#args==0 or (#args==1 and normalize_bar_name(args[1]))) then
         local frame=normalize_bar_name(args[1] or 't')
         local value=not settings[(frame=='all' and 'target' or frame)..'_bar'][c]
@@ -804,7 +805,7 @@ function handle_command(c, ...)
         background_alpha=1,animation_duration=1,damage_trail=1,trail_delay=1,trail_duration=1,
         show_target=1,show_action=1,show_dist=1,show_debuff=1,show_target_icon=1,
         healing_effect=1,text_effect=1,hit_shake=1,low_hp_pulse=1,
-        heal_duration=1,text_duration=1,pulse_period=1,ghost_hit=1}
+        heal_duration=1,text_duration=1,pulse_period=1,ghost_hit=1,fade_in=1,fade_in_duration=1}
     for name in pairs(animation_settings.defaults) do arity[name]=1 end
     arity.ghost_glow_color=3
     arity.foreground_flash_color=3
@@ -847,8 +848,9 @@ function handle_command(c, ...)
             local f=settings[name..'_bar']
             windower.add_to_chat(207,string.format('%s: %s, width %g, saved pos %g %g, locked %s, bounds %s, trail %s',
                 name,f.skin,f.width,f.pos.x,f.pos.y,tostring(f.locked),tostring(f.bounds),tostring(f.damage_trail)))
-            windower.add_to_chat(207,string.format('  feedback: healing %s, text %s, shake %s, pulse %s',
-                tostring(f.healing_effect),tostring(f.text_effect),tostring(f.hit_shake),tostring(f.low_hp_pulse)))
+            windower.add_to_chat(207,string.format('  feedback: healing %s, text %s, shake %s, pulse %s, fade in %s %gs',
+                tostring(f.healing_effect),tostring(f.text_effect),tostring(f.hit_shake),tostring(f.low_hp_pulse),
+                tostring(f.fade_in~=false),f.fade_in_duration or .3))
             if name=='target' then
                 windower.add_to_chat(207,string.format('  main healing glow %s: alpha %g, height %g; flares alpha %g, height %g, width %g',
                     tostring(f.healing_glow),f.healing_glow_alpha,f.healing_glow_height,
@@ -975,7 +977,7 @@ function handle_command(c, ...)
         elseif setting=='shake_style' then
             if args[3]=='impact' or args[3]=='classic' then set_setting(bar,setting,args[3])
             else windower.add_to_chat(123,'EnemyBar: shake_style impact/classic') end
-        elseif S{'background_alpha','animation_duration','trail_delay','trail_duration','heal_duration','text_duration','pulse_period'}:contains(setting) then
+        elseif S{'background_alpha','animation_duration','trail_delay','trail_duration','heal_duration','text_duration','pulse_period','fade_in_duration'}:contains(setting) then
             local value = tonumber(args[3])
             local maximum = setting == 'background_alpha' and 255 or 10
             if value and value >= 0 and value <= maximum and (setting~='pulse_period' or value>0) then
@@ -1002,7 +1004,7 @@ function handle_command(c, ...)
             else
                 windower.add_to_chat(123, 'EnemyBar: not enough arguments for "'..setting..'"')
             end
-        elseif S{'show','show_target_icon','show_target','show_debuff','show_action','show_dist','bold','italic','bounds','locked','damage_trail','healing_effect','text_effect','hit_shake','low_hp_pulse','ghost_hit','ghost_glow','underbar_glow','ghost_glow_flicker','healing_glow','death_spark'}:contains(setting) then
+        elseif S{'show','show_target_icon','show_target','show_debuff','show_action','show_dist','bold','italic','bounds','locked','damage_trail','healing_effect','text_effect','hit_shake','low_hp_pulse','ghost_hit','ghost_glow','underbar_glow','ghost_glow_flicker','healing_glow','death_spark','fade_in'}:contains(setting) then
             if args[3] then
                 local b = normalize_boolean(args[3])
                 if b == nil then
@@ -1166,6 +1168,10 @@ windower.register_event('prerender', function()
         update_aggro_bars(settings.aggro_bar.show)
         target_tick()
         render_why()
+        -- A: Target2 bar fade-in runs last, after every bar is laid out this frame.
+        for _,group in ipairs(bar_sets or {}) do
+            for _,b in ipairs(group) do bars.apply_fade(b) end
+        end
     else
         if why_text then why_text:hide() end
         update_bar(target_bar, nil, false)

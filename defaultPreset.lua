@@ -349,6 +349,9 @@ local preset={
 }
 local animation_settings=require("animationSettings")
 for _,frame in pairs(preset) do
+    -- A: Target2 bar fade-in, on for every bar (A 2026-12-13).
+    frame.fade_in=true
+    frame.fade_in_duration=0.3 -- seconds
     frame.distance_style='distanceplus'
     frame.distance_x=0;frame.distance_y=0
     frame.distance_near=22;frame.distance_far=30

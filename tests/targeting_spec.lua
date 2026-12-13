@@ -17,7 +17,7 @@ local function drawable(kind)
     function d:show() self._visible=true end
     function d:hide() self._visible=false end
     function d:color(r,g,b) self.rgb={r,g,b} end
-    function d:alpha(a) self.a=a end
+    function d:alpha(a) if a then self.a=a end;return self.a end
     function d:stroke_alpha(a) self.sa=a end
     function d:destroy() self.dead=true end
     function d:size() end
@@ -37,7 +37,11 @@ windower={addon_path='./tests_tmp/',get_windower_settings=function() return {ui_
 images={new=function() return drawable('image') end}
 texts={new=function() return drawable('text') end}
 package.loaded.ffxiGauge={new=function()
-    local g=drawable('gauge');function g:move() end;function g:set_value() end;return g end}
+    local g=drawable('gauge');function g:move() end;function g:set_value() end
+    -- Parts start at the alpha the real gauge gives them (trough 255, fill 200).
+    g.trough={drawable('image'),drawable('image')};g.trough[1].a=255;g.trough[2].a=255
+    g.fill={drawable('image')};g.fill[1].a=200
+    return g end}
 require('bars')
 
 -- 1. Switch fade --------------------------------------------------------------
@@ -65,6 +69,36 @@ bars.update_enmity(b,'Myrr')
 ok(b.enmity_at==nil and b.target_name_text.a==255,'fade off: instant switch')
 bars.switch_fade.enabled=true
 bars.hide(b);ok(b.enmity_mob==nil,'hide forgets the enemy')
+
+-- 1b. Bar fade-in ---------------------------------------------------------------
+now=10
+local fb=bars.new({width=200,color={alpha=255,red=1,green=2,blue=3},font_size=10,pos={x=0,y=0},show_target=true,skin='ffxi'})
+ok(fb.fade_in and fb.fade_duration==0.3,'fade_in on by default')
+bars.show(fb);bars.update_target(fb,'Mandragora',80,5,nil,600);bars.apply_fade(fb)
+ok(fb.gauge.trough[1].a==0 and fb.gauge.fill[1].a==0 and fb.name_text.a==0,'bar starts transparent')
+now=10.15;bars.show(fb);bars.apply_fade(fb)
+local mid=fb.gauge.fill[1].a
+ok(mid>0 and mid<200 and fb.gauge.trough[1].a>mid,'mid fade keeps each part relative to its own alpha')
+-- The gauge rewrites the fill alpha this frame (as the real one does with effects): still faded from 200.
+fb.gauge.fill[1].a=200;now=10.2;bars.apply_fade(fb)
+ok(fb.gauge.fill[1].a<200 and fb.gauge.fill[1].a>mid,'fresh gauge writes are faded, not compounded')
+now=10.31;bars.show(fb);bars.apply_fade(fb)
+ok(fb.gauge.fill[1].a==200 and fb.gauge.trough[1].a==255 and fb.name_text.a==255 and fb.fade_at==nil,'ends at the original alphas')
+bars.show(fb);ok(fb.fade_at==nil,'staying visible does not fade again')
+-- Main bar switching to another enemy fades again; an aggro row does not.
+now=11;bars.update_target(fb,'Crawler',60,5,nil,601);ok(fb.fade_at==11,'new enemy fades in')
+now=12;bars.apply_fade(fb)
+local row=bars.new({width=200,color={alpha=255,red=1,green=2,blue=3},font_size=10,pos={x=0,y=0},skin='ffxi'})
+row.fade_on_change=false
+bars.show(row);bars.update_target(row,'A',50,5,nil,700);now=13;bars.apply_fade(row)
+bars.update_target(row,'B',40,5,nil,701);ok(row.fade_at==nil,'aggro row re-sort does not fade')
+-- Hiding mid-fade restores alphas; next appearance fades from zero again.
+bars.hide(row);bars.show(row);bars.update_target(row,'B',40,5,nil,701);now=13.1;bars.apply_fade(row)
+bars.hide(row)
+ok(row.gauge.fill[1].a==200 and row.gauge.trough[1].a==255,'hide mid-fade restores original alphas')
+-- fade_in off: no fade at all.
+local off=bars.new({width=200,color={alpha=255,red=1,green=2,blue=3},font_size=10,pos={x=0,y=0},skin='ffxi',fade_in=false})
+bars.show(off);ok(off.fade_at==nil,'fade_in off')
 
 -- 2. Hit recording from action packets ---------------------------------------
 res={spells={},items={},monster_abilities={},job_abilities={},weapon_skills={}}

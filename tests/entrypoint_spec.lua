@@ -40,7 +40,7 @@ assert(loadfile('enemybar2.lua'))()
 local function event(name,...)
     for _,fn in ipairs(events[name] or {}) do fn(...) end
 end
-assert(_addon.version=='1.1.1-a.20261213.24' and target_bar and #aggro_bars==6)
+assert(_addon.version=='1.1.1-a.20261213.25' and target_bar and #aggro_bars==6)
 assert(settings.hide_native_target==true)
 assert(settings.target_bar.death_spark_h_cap==16 and settings.target_bar.death_spark_v_cap==16)
 assert(target_bar.main_bar and not subtarget_bar.main_bar and not focustarget_bar.main_bar and not aggro_bars[1].main_bar)

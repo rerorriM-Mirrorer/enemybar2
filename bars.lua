@@ -15,6 +15,67 @@ bars.switch_fade = {
 }
 bars.clock = function() return os.clock() end
 
+-- A: Target2 bar fade-in (A 2026-12-13: "all of the target bars fade in the
+-- same way"). A bar fades in when it appears and, except aggro rows (which
+-- re-sort by HP every frame), when it starts showing a different enemy.
+-- Per bar: fade_in (default on) and fade_in_duration (seconds, default 0.3).
+-- Images keep the alpha the gauge last wrote; the fade multiplies it, and
+-- fade_memory remembers that base so a value we wrote is never faded twice.
+local fade_memory = setmetatable({}, {__mode='k'})
+local function fade_images(o)
+	local list = {}
+	if o.gauge then
+		local g = o.gauge
+		for _,group in ipairs({g.trough or {}, g.trail or {}, g.trail_glow or {}, g.fill or {}, g.critical_fill or {}, g.heal_glow or {}}) do
+			for _,p in ipairs(group) do list[#list+1] = p end
+		end
+	else
+		list = {o.left_cap_image, o.background_body_image, o.foreground_body_image, o.right_cap_image}
+	end
+	list[#list+1] = o.target_indicator_image
+	list[#list+1] = o.target_status_image
+	-- The enemy's-target name and arrow fade with the bar too; their own switch
+	-- fade writes a fresh alpha each frame, which the memory below respects.
+	list[#list+1] = o.attention_arrow_image
+	list[#list+1] = o.target_name_text
+	return list
+end
+local function set_text_alpha(o, k)
+	o.name_text:alpha(math.floor(255*k+.5))
+	o.name_text:stroke_alpha(math.floor(180*k+.5))
+	o.action_text:alpha(math.floor(255*k+.5))
+	o.action_text:stroke_alpha(math.floor(180*k+.5))
+	local stroke = o.distance_appearance and o.distance_appearance.stroke
+	o.distance_text:alpha(math.floor(255*k+.5))
+	o.distance_text:stroke_alpha(math.floor(((stroke and stroke.alpha) or 180)*k+.5))
+end
+local function write_fade(o, k)
+	for _,p in ipairs(fade_images(o)) do
+		local current = p:alpha() or 255
+		local mem = fade_memory[p]
+		local base = (mem and mem.written == current) and mem.base or current
+		local written = math.floor(base*k+.5)
+		p:alpha(written)
+		fade_memory[p] = k < 1 and {base=base, written=written} or nil
+	end
+	set_text_alpha(o, k)
+	o.target_name_text:stroke_alpha(math.floor(180*k+.5))
+end
+-- Starts a fade from transparent.
+function bars.start_fade(o)
+	if o.fade_in and o.fade_duration > 0 then o.fade_at = bars.clock() end
+end
+-- Call once per frame after the bar has been laid out for that frame.
+function bars.apply_fade(o)
+	if not o or not o.fade_at then return end
+	local k = math.min(1, (bars.clock()-o.fade_at)/o.fade_duration)
+	write_fade(o, 1-(1-k)*(1-k))
+	if k >= 1 then o.fade_at = nil end
+end
+local function finish_fade(o)
+	if o.fade_at then o.fade_at = nil; write_fade(o, 1) end
+end
+
 -- Base class method new
 
 function bars.new(bar_settings, main_bar)
@@ -48,6 +109,9 @@ function bars.new(bar_settings, main_bar)
    o.show_target_icon = bar_settings.show_target_icon
    o.show_action = bar_settings.show_action
    o.show_debuff = bar_settings.show_debuff
+   o.fade_in = bar_settings.fade_in ~= false
+   o.fade_duration = bar_settings.fade_in_duration or 0.3
+   o.fade_on_change = true -- initialize_bars turns this off for aggro rows
    bars.initialize(o)
    bars.move(o, bar_settings.pos.x, bar_settings.pos.y)
    bars.hide(o)
@@ -234,6 +298,7 @@ end
 
 function bars.show(o)
 	if not o then return end
+	if not o.shown then o.shown = true; bars.start_fade(o) end
 	if o.show_dist then	o.distance_text:show() end
 	if o.gauge then
 		o.gauge:show()
@@ -249,6 +314,8 @@ end
 
 function bars.hide(o)
 	if not o then return end
+	finish_fade(o)
+	o.shown = false
     o.target_id = nil
     o.enmity_mob, o.enmity_name, o.enmity_at = nil, nil, nil
 	o.distance_text:hide()
@@ -303,6 +370,8 @@ function bars.update_target(o, name, hpp, dist, target_type, target_id)
 	o.name_text.name = name
 	o.name_text.hpp = hpp
     local identity = target_id or name
+    -- A: Target2. A visible bar switching to a different enemy fades in again.
+    if o.fade_on_change and o.target_id ~= nil and o.target_id ~= identity and o.shown then bars.start_fade(o) end
     -- Keep death timing separate from target_id: hide clears rendering identity.
     if hpp==0 then
         if o.death_id~=identity then o.death_id,o.death_at=identity,os.clock() end
