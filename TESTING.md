@@ -9,9 +9,15 @@
   - Name-line switch fade: same enemy, new target name fades in over `target_switch_duration` (0.3 s) and rises 4 px; `target_switch_fade` toggle (default on); a row that now shows a different enemy snaps. `//eb preview switch [bar]`.
   - Factory defaults: Cioara's main-bar ghost settings on every bar (alpha 100, contact 0, lift 0, hover .6, fade .3, drift -1 up/1 right, glow alpha 255 height 33 duration 10, flare 200/60/33, threshold 89); aggro `stack_dir` down; subtarget `show_target` on. Saved characters are unaffected.
 - **Checks run (host, not FFXI):** `luac5.1 -p *.lua tests/*.lua` OK; `lua5.1 tests/<each>_spec.lua` from the addon root: 12/12 pass (new `target_resolver_spec` 26 checks, `targeting_spec` 56 checks). Stale default expectations updated in `entrypoint_spec`, `factory_layout_spec`, `impact_commands_spec` (aggro stack down, ghost timeline, threshold 89).
-- **Live:** none yet for Batch24.
+- **Live:** A 2026-12-13 06:29: the name switching fade is "so smooth" (general report); A asked that this build become master's known-good code, so master was fast-forwarded to it. Logs from Clairvaux, Myrr and Cioara received (wasp/goobbue fights): see the 2026-12-13 log findings below.
 - **Pending:** live checklist below; how fast `target_index` changes compared with hits (from the log).
 - **Next:** read A's target logs; tune the order; then port `targetResolver.lua` into Trust (Tanker loose enemies, Flank hold, AggroTarget), then healers.
+
+### 2026-12-13 log findings (Verified from A's three logs)
+
+- **game reading never had a value:** no `game X -> Y` line and `game -` in every snapshot, across about 10 minutes and 9 enemies. Either `target_index` is empty for monsters in Windower or it does not resolve with `get_mob_by_index`. Unknown which; next build logs the raw number. Trust's Tanker and Flank also read this field, so this matters for them too.
+- **Flicker:** the answer often changes several times a second (`X -> none -> X`, `Myrr -> Sylvie -> Garuda`). Cause (Inferred): a fresh hit only counts while the enemy faces its victim within 0.15 rad, and the facing step picks whoever happens to be in front while the enemy turns or bobs.
+- **Facing predicts switches:** when facing settles on someone new, the first hit on them follows about 0.9 to 2.4 s later (Myrr log 47-48, 110-117; Cioara log 236-237).
 
 ### Batch24 tests (live)
 

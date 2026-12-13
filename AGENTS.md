@@ -76,8 +76,8 @@ Promote to trusted branch only after A's live confirmation.
 
 ## REPO (repo-specific; preserved on sync)
 NAME: enemybar2 (rerorriM-Mirrorer/enemybar2, fork of enemybar) — enemy target bar with ghost hits, death spark and native target hide. Windower 4, Lua 5.1.
-TRUSTED: master (d801f50 docs on top of 1e76338; Batch23 ghost threshold, version 1.1.0, Live acceptance 2026-11-15, acceptance partial per batch).
-ACTIVE: test/target-resolver-2026-12-13 (Batch24 Target1, version 1.1.1-a.20261213.24; Pending live). master d801f50 = Batch23 code.
+TRUSTED: master (Batch24 Target1, version 1.1.1-a.20261213.24; promoted on A's live report 2026-12-13, acceptance general).
+ACTIVE: master = test/target-resolver-2026-12-13 (Batch24). Next work branches from master.
 LIVE_FILES: enemybar2.lua and sibling modules in the addon root (actionTracking.lua, bars.lua, ffxiGauge.lua, targetResolver.lua, deathSpark.lua, ghostMotion.lua, nativeTarget.lua, etc.) (Verified 2026-12-13).
 INTERFACES: none cross-addon at runtime. targetResolver.lua is written to be copied verbatim into Trust (planned cylibs/util/target_resolver.lua); keep it free of Windower calls. actionTracking.lua reads action packets itself.
 CHECKS: luac5.1 -p *.lua tests/*.lua; from the addon root run each `lua5.1 tests/<name>_spec.lua` (host: `apt-get install -y lua5.1` works in Claude sessions; lupa.lua51 also used before).
