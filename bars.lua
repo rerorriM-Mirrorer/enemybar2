@@ -45,9 +45,11 @@ local function set_text_alpha(o, k)
 	o.name_text:stroke_alpha(math.floor(180*k+.5))
 	o.action_text:alpha(math.floor(255*k+.5))
 	o.action_text:stroke_alpha(math.floor(180*k+.5))
-	local stroke = o.distance_appearance and o.distance_appearance.stroke
+	-- A 2026-12-13 (Test25): the distance number's dark outline sometimes went
+	-- missing after a fade, so the fade no longer touches that outline at all;
+	-- only the number itself fades. If the outline still vanishes, the cause is
+	-- elsewhere (Unknown).
 	o.distance_text:alpha(math.floor(255*k+.5))
-	o.distance_text:stroke_alpha(math.floor(((stroke and stroke.alpha) or 180)*k+.5))
 end
 local function write_fade(o, k)
 	for _,p in ipairs(fade_images(o)) do

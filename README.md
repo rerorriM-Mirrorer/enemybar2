@@ -1,6 +1,6 @@
 # enemybar2
 
-Native FFXI target, subtarget, focus and aggro health bars for Windower4. Current working test build: **Batch25 Target2 steadier targeting and bar fade-in, 1.1.1-a.20261213.25** (on top of the Batch24 known-good build on master). Read `TESTING.md` first for installation, current checks and the cumulative test record.
+Native FFXI target, subtarget, focus and aggro health bars for Windower4. Current working test build: **Batch26 Target2 steadier targeting and bar fade-in, 1.1.1-a.20261213.26** (on top of the Batch24 known-good build on master). Read `TESTING.md` first for installation, current checks and the cumulative test record.
 
 The complete install contains no `data` directory. Overlay its `enemybar2` folder onto the installed addon and reload. Existing saved character settings always take precedence. Fresh-install defaults now follow Cioara's supplied 2026-11-10 effective appearance; coordinates are derived from each client's UI dimensions, not copied from the uploaded character-specific XML.
 
@@ -372,3 +372,7 @@ The new default `death_spark_style vivid` uses fuller arms and a brighter releas
 - Resolver keeps a per-enemy memory: facing must hold 0.6 s (`target_facing_hold`), a fresh hit no longer needs facing, a steady turn after the last hit switches early (`turning`), and an answer blanks only after 1 s unsupported (`target_blank_seconds`). Logs gain raw `target_index` changes and the hit's facing angle; an enemy briefly out of view no longer logs "first seen" again.
 - Per-bar fade-in (`fadein`, `fade_in_duration`, on by default for every bar) and `preview fade`.
 - Tests: resolver spec rewritten for the memo rules (37 checks, including a flicker check), targeting spec 69 checks, fade-in and command checks. Live FFXI testing is pending.
+
+### 2026-12-13 — Batch26 distance outline (`1.1.1-a.20261213.26`)
+
+- The bar fade-in no longer changes the distance number's outline, which sometimes went missing after a fade (A's report). Logs confirmed monsters have no `target_index` (always 0).

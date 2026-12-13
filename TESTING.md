@@ -1,3 +1,24 @@
+## Current Development Status — 2026-12-13 Batch26 (America/Chicago)
+
+- **Repo/branch:** `rerorriM-Mirrorer/enemybar2` / `test/target2-2026-12-13`. Package `EnemyBar2-1.1.1-a.20261213.26-Test26.zip` (only `bars.lua`, `enemybar2.lua`, README changed since Test25).
+- **installed_base:** Test25 code `402a599` (Live, A 2026-12-13 06:58).
+- **Live (A, Test25):** bar fade-in "looks good"; the dark outline on the main bar's distance number is missing at times.
+- **Change:** the fade no longer touches the distance number's outline (only the number fades). Version 26.
+- **Log findings (Verified, Cioara's log 06:48:56-06:58:04, Test25 part):**
+  - `target_index` is 0 for every monster in every snapshot (`ti 0`), and it never changed. A's prediction holds: Windower gives monsters no target index (on this client and setup). Trust's checks that read it (Tanker loose enemies, party_targeted, Flank hold, AggroTarget's target_index branch) cannot fire for monsters (Inferred; verify in Trust).
+  - Flicker: Test24 part 446 answer changes in 30.6 min against 109 hit changes, 81 blanks, 113 quick reversals; Test25 part 71 against 35, 0 blanks, 5 quick reversals.
+  - Facing/turning predictions of the next hit: 24 right, 19 wrong; when right, 0.1 to 11 s ahead (median about 2.5 s). Useful as an early hint, not proof.
+  - Hit angles: most hits land at 0-2 degrees (enemies face their victim closely, as A said). The repeated 101 degrees on Goobbue #201 is the angle between Clairvaux and Garuda, whom it alternated hitting; it turned each time and the turn was logged before each hit. Two hits at about 177 degrees (#199 on Qultada just before it died) are unexplained.
+- **Checks (host):** `luac5.1 -p *.lua`; 12/12 specs pass.
+- **Next:** port the resolver into Trust, where it matters most because target_index is empty; promote Test25/26 to master on A's word.
+
+### Batch26 tests (live)
+
+- [ ] `//eb status` shows `1.1.1-a.20261213.26`.
+- [ ] Main bar distance number keeps its dark outline after fading in, after switching targets, and after the bar hides and reappears. If it still disappears, say when (right after a fade, after a target switch, or at random).
+
+---
+
 ## Current Development Status — 2026-12-13 Batch25 (America/Chicago)
 
 - **Repo/branch:** `rerorriM-Mirrorer/enemybar2` / `test/target2-2026-12-13`, branched from master `0f25ee9` (Batch24, Live). Package: `EnemyBar2-1.1.1-a.20261213.25-Test25.zip` (cumulative since Batch23 1e76338's file set: same seven .lua files + README).
