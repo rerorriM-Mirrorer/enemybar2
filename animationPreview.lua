@@ -33,7 +33,7 @@ function preview.start(frame,x,y,hpp,mode,main_bar)
         return
     end
     local initial=mode=='heal' and 35 or (death and 20 or 100)
-    -- A ghost preview must exceed the default 90-point threshold: 100%->5% unless chosen.
+    -- A ghost preview must exceed the default 89-point threshold: 100%->5% unless chosen.
     local final=mode=='heal' and 85 or (death and 0 or (hpp or (mode=='ghost' and 5 or 20)))
     bars.update_target(b,label,initial,0,nil,'preview')
     bars.show(b)

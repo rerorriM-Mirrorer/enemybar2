@@ -47,7 +47,7 @@ local state={setup=false,in_cs=false}
 assert(loadstring(prelude..source:sub(first,last-1)))()
 assert(settings.target_bar.shake_style=='classic')
 assert(settings.target_bar.ghost_glow)
-assert(settings.target_bar.ghost_lift_up==0 and settings.target_bar.ghost_fade_duration==1) -- Batch22 values
+assert(settings.target_bar.ghost_lift_up==0 and settings.target_bar.ghost_fade_duration==.3) -- Cioara t bar 2026-12-13
 assert(settings.target_bar.ghost_drift_up==-1 and settings.target_bar.show_target)
 assert(settings.target_bar.distance_style=='default' and settings.target_bar.distance_x==-24 and settings.target_bar.distance_y==9)
 assert(settings.target_bar.underbar_flare_height==45 and settings.target_bar.underbar_glow_alpha==50)
@@ -110,7 +110,7 @@ assert(preview_args[2]==100 and preview_args[4]==nil)
 -- ghost previews: default final HP stays nil here (animationPreview picks 5), or a chosen 0..99.
 preview_args=nil
 handle_command('preview','ghost');assert(logs[#logs]:find('100%->5%',1,true) and logs[#logs]:find('loss 95',1,true))
-assert(logs[#logs]:find('more than 90',1,true))
+assert(logs[#logs]:find('more than 89',1,true))
 handle_command('preview','ghost','40');assert(preview_args[4]==40 and preview_args[5]=='ghost' and preview_args[6]==true)
 assert(logs[#logs]:find('loss 60',1,true))
 handle_command('preview','ghost','0','st');assert(preview_args[4]==0 and preview_args[6]==false)
@@ -170,7 +170,7 @@ assert(settings.target_bar.ghost_fade_to=='white' and settings.target_bar.underb
 assert(settings.target_bar.ghost_height_mode=='snap' and settings.target_bar.ghost_glow_flicker)
 assert(saved==recreated and saved>0)
 assert(settings.target_bar.pos.x==460 and settings.target_bar.pos.y==688)
-assert(settings.target_bar.text_duration==1.2 and settings.target_bar.ghost_fade_duration==1)
+assert(settings.target_bar.text_duration==1.2 and settings.target_bar.ghost_fade_duration==.3) -- Cioara t bar
 
 handle_command('death_spark_style','classic','all')
 assert(settings.target_bar.death_spark_style=='classic' and settings.aggro_bar.death_spark_style=='classic')
@@ -221,10 +221,10 @@ assert(settings.target_bar.width==previous_width and settings.target_bar.pos.y==
 assert(settings.target_bar.pos.x==math.floor((1280-previous_width)/2)-30) -- Batch22: 30px left of center
 assert(settings.subtarget_bar.pos.x==430 and settings.subtarget_bar.pos.y==100)
 assert(settings.aggro_bar.pos.x==840 and settings.aggro_bar.pos.y==100)
--- ghost_threshold: factory 90 on every bar, short forms, validation, and unsaved bad input.
-for _,name in ipairs({'target','subtarget','focustarget','aggro'}) do assert(settings[name..'_bar'].ghost_threshold==90) end
+-- ghost_threshold: factory 89 on every bar (Cioara 2026-12-13; was 90), short forms, validation, and unsaved bad input.
+for _,name in ipairs({'target','subtarget','focustarget','aggro'}) do assert(settings[name..'_bar'].ghost_threshold==89) end
 handle_command('ghost_threshold','75')
-assert(settings.target_bar.ghost_threshold==75 and settings.aggro_bar.ghost_threshold==90)
+assert(settings.target_bar.ghost_threshold==75 and settings.aggro_bar.ghost_threshold==89)
 handle_command('ghost_threshold','80','all')
 for _,name in ipairs({'target','subtarget','focustarget','aggro'}) do assert(settings[name..'_bar'].ghost_threshold==80) end
 handle_command('ghost_threshold','95','a');assert(settings.aggro_bar.ghost_threshold==95)
@@ -236,7 +236,7 @@ handle_command('status');local found
 for _,line in ipairs(logs) do if line:find('needs loss > 80',1,true) then found=true end end
 assert(found)
 handle_command('defaults','animations','all')
-for _,name in ipairs({'target','subtarget','focustarget','aggro'}) do assert(settings[name..'_bar'].ghost_threshold==90) end
+for _,name in ipairs({'target','subtarget','focustarget','aggro'}) do assert(settings[name..'_bar'].ghost_threshold==89) end
 handle_command('restart');handle_command('restart');handle_command('unload')
 assert(lifecycle_cleaned==1 and #lifecycle_commands==1 and lifecycle_commands[1]=='lua reload enemybar2')
 print('impact_commands_spec: defaults, forms, validation, reports and preserved tuning passed')

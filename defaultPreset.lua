@@ -360,6 +360,22 @@ end
 preset.target_bar.distance_style='default'
 preset.target_bar.distance_x=-24
 preset.target_bar.distance_y=9
+-- A: 2026-12-13 ghost hits follow Cioara's main (t) bar on every bar, from the
+-- settings.xml A uploaded that day: a dim, quick chunk with a long wide glow.
+local cioara_ghost={ghost_alpha=100,ghost_contact_duration=0,ghost_drift_right=1,ghost_drift_up=-1,
+    ghost_fade_duration=.3,ghost_fade_to='white',ghost_flare_alpha=200,ghost_flare_height=60,
+    ghost_flare_width=33,ghost_glow=true,ghost_glow_alpha=255,ghost_glow_duration=10,
+    ghost_glow_flicker=true,ghost_glow_height=33,ghost_height_min=.35,ghost_height_mode='snap',
+    ghost_height_strength=1,ghost_hit=true,ghost_hover_duration=.6,ghost_lift_duration=0,
+    ghost_lift_right=0,ghost_lift_up=0,ghost_period=.1,ghost_threshold=89}
+for _,frame in pairs(preset) do
+    for key,value in pairs(cioara_ghost) do frame[key]=value end
+    -- Each bar keeps its own colour table so per-bar edits never leak.
+    frame.ghost_glow_color={red=240,green=76,blue=100}
+end
+-- Cioara's aggro rows stack downward; her subtarget shows its target's target.
+preset.aggro_bar.stack_dir='down'
+preset.subtarget_bar.show_target=true
 -- Native target bar is replaced by EnemyBar2; keep the 3D target arrow.
 -- Character-specific config overrides this default after load.
 preset.hide_native_target=true

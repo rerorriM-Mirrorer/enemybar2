@@ -55,7 +55,7 @@ numeric('flash','underbar_period','seconds','Full red-only underbar cycle at <=5
 numeric('flash','pulse_period','seconds','Set both foreground and underbar clocks')
 toggle('flash','low_hp_pulse','Low-health feedback on both layers')
 toggle('ghost','ghost_hit','Detached chunk when one observed loss exceeds ghost_threshold points')
-numeric('ghost','ghost_threshold','1..100','HP points a single loss must exceed to make a ghost; default 90')
+numeric('ghost','ghost_threshold','1..100','HP points a single loss must exceed to make a ghost; default 89')
 add('ghost','ghost_fade_to <white|trail> [bar]','Keep chunk white, or return toward red while fading')
 add('ghost','ghost_height_mode <off|snap|smooth> [bar]','Height flicker synchronized with ghost opacity')
 numeric('ghost','ghost_height_min','0..1','Minimum height fraction during flicker')

@@ -8,7 +8,7 @@ local animation=require('animationPreset')
 local t,st,ft,a=preset.target_bar,preset.subtarget_bar,preset.focustarget_bar,preset.aggro_bar
 
 assert(t.width==800 and st.width==400 and ft.width==250 and a.width==200)
-assert(t.show_target and a.show_target and a.stack_dir=='up' and a.stack_padding==20)
+assert(t.show_target and a.show_target and a.stack_dir=='down' and a.stack_padding==20)
 assert(t.show_dist and t.distance_style=='default' and t.distance_x==-24 and t.distance_y==9)
 assert(t.ghost_lift_up==0 and t.ghost_drift_up==-1)
 assert(t.death_spark_h_cap==16 and t.death_spark_v_cap==16)
@@ -35,11 +35,12 @@ check(compact,a,'aggro',840,100)
 local tiny={ui_x_res=640,ui_y_res=360}
 local capped={width=600}
 check(tiny,capped,'target',0,80)
-local p=ghost.sample(t,.9) -- stationary lift phase finished
+-- Cioara t bar timeline (2026-12-13): no lift, .6s hover, .3s fade.
+local p=ghost.sample(t,.6) -- hover finished, still in place
 assert(math.abs(p.y)<1e-8)
-p=ghost.sample(t,1.4) -- halfway through the one-pixel downward drift
+p=ghost.sample(t,.75) -- halfway through the one-pixel downward drift
 assert(math.abs(p.y-.5)<1e-8)
-p=ghost.sample(t,1.899) -- approaching the final grounded position
+p=ghost.sample(t,.899) -- approaching the final grounded position
 assert(p.y>.9 and p.y<1.01)
 -- Preset resets may change animation settings; layout, visibility and
 -- distance presentation remain personal choices.
