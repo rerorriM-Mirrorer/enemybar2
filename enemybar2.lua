@@ -48,6 +48,7 @@ local help_text=require('helpText')
 local native_target=require('nativeTarget')
 local native_warning_shown=false
 local animation_preset=require('animationPreset')
+local target_resolver=require('targetResolver')
 local function save_positions()
     for i, name in ipairs(frame_names) do
         local b=bar_sets[i][1]
@@ -81,6 +82,11 @@ state.focustarget = nil
 state.in_cs = false
 local snap_keys={}
 
+-- A: Target1 state. prev = last answer per enemy, log = last logged readings
+-- per enemy, cache = this frame's answer per enemy, why_lines = //eb why text.
+local target_state={prev={},log={},cache={},why_lines={},frame=0}
+local why_text
+
 local function destroy_live_bars()
     if target_bar then 
         bars.destroy(target_bar) 
@@ -109,6 +115,7 @@ local lifecycle=require('lifecycle').new(function()
     state.setup=false
     native_target.restore()
     animation_preview.clear();gauge_effects.clear_ghosts();destroy_live_bars()
+    if why_text then why_text:destroy();why_text=nil end
 end,windower.send_command,function(message) windower.add_to_chat(207,message) end)
 
 function initialize_bars()
@@ -126,6 +133,12 @@ function initialize_bars()
         elseif settings.aggro_bar.stack_dir == 'up' then
             y = y - settings.aggro_bar.stack_padding
         end
+    end
+
+    -- A: Target1 switch fade reads the saved global settings.
+    if bars.switch_fade then
+        bars.switch_fade.enabled = settings.target_switch_fade ~= false
+        bars.switch_fade.duration = settings.target_switch_duration or 0.3
     end
 
     bar_sets = {{target_bar}, {subtarget_bar}, {focustarget_bar}, aggro_bars}
@@ -181,8 +194,19 @@ function update_bar(bar, target, show)
                 bars.update_action(bar, nil, '')
             end
 
+            -- A: Target1. Monsters use targetResolver unless targetmode is classic.
+            -- In classic mode the resolver still runs for //eb why and the log only.
+            local monster = target.is_npc and target.spawn_type == 16
             local enmity_target = tracked_enmity[target.id]
-            if enmity_target and enmity_target.pc then
+            local resolved = monster and resolve_enemy_target(target)
+            if resolved and settings.target_mode ~= 'classic' then
+                local victim = resolved.id and windower.ffxi.get_mob_by_id(resolved.id)
+                if victim then
+                    bars.update_enmity(bar, victim.name, get_tint_by_target(victim))
+                else
+                    bars.update_enmity(bar, nil)
+                end
+            elseif enmity_target and enmity_target.pc then
                 local pc = windower.ffxi.get_mob_by_id(enmity_target.pc)
                 if pc then
                     bars.update_enmity(bar, pc.name, get_tint_by_target(pc))
@@ -255,6 +279,144 @@ function update_aggro_bars(show)
             end
         end
     end
+end
+
+-- A: Target1 helpers ---------------------------------------------------------
+
+local function name_of(id)
+    if not id then return 'none' end
+    local m = windower.ffxi.get_mob_by_id(id)
+    return m and m.name or tostring(id)
+end
+
+-- Party members and pets as entities, built once per frame.
+local function party_entities()
+    if target_state.party_frame == target_state.frame then return target_state.party end
+    local list = {}
+    for id in pairs(party_members) do
+        local m = windower.ffxi.get_mob_by_id(id)
+        if m and m.hpp and m.hpp > 0 then list[#list+1] = m end
+    end
+    target_state.party, target_state.party_frame = list, target_state.frame
+    return list
+end
+
+-- Enemies asleep, petrified, stunned, bound or terrorized (as far as the party's
+-- own debuffs tell us) can't turn, so facing is not checked for them.
+local function can_turn(mob)
+    local debuffs = tracked_debuff[mob.id]
+    if debuffs then
+        for id in pairs(debuffs) do
+            if target_resolver.no_turn_status[id] then return false end
+        end
+    end
+    return true
+end
+
+-- Appends one line to data/logs/targets_<name>.log (when targetlog is on).
+local function log_target(line)
+    if not settings.target_log then return end
+    local dir = windower.addon_path..'data/logs/'
+    if not target_state.log_dir_ok then
+        if not windower.dir_exists(dir) then windower.create_dir(dir) end
+        target_state.log_dir_ok = true
+    end
+    local player = windower.ffxi.get_player()
+    local f = io.open(dir..'targets_'..(player and player.name or 'unknown')..'.log', 'a')
+    if f then
+        f:write(os.date('%Y-%m-%d %H:%M:%S')..string.format(' %.2f ', os.clock())..line..'\n')
+        f:close()
+    end
+end
+
+-- Works out whom this enemy targets (once per frame), logs what changed and
+-- collects the //eb why line.
+function resolve_enemy_target(mob)
+    local cached = target_state.cache[mob.id]
+    if cached and cached.frame == target_state.frame then return cached.result end
+    local raw_game = mob.target_index and mob.target_index > 0 and windower.ffxi.get_mob_by_index(mob.target_index) or nil
+    local hit = tracked_victim[mob.id]
+    local result = target_resolver.resolve{
+        mob = mob, now = os.clock(), hit = hit,
+        -- Only an engaged enemy's game target counts; the raw value is still logged.
+        game = mob.status == 1 and raw_game or nil,
+        previous = target_state.prev[mob.id],
+        candidates = party_entities(),
+        get = windower.ffxi.get_mob_by_id,
+        can_turn = can_turn(mob),
+        opts = {facing_tolerance = settings.target_facing_tolerance, hit_seconds = settings.target_hit_seconds},
+    }
+    target_state.prev[mob.id] = result.id and {id = result.id} or nil
+    target_state.cache[mob.id] = {frame = target_state.frame, result = result}
+
+    -- Log only changes, so the timestamps show which reading moved first.
+    local seen = target_state.log[mob.id]
+    local game_id, hit_id = raw_game and raw_game.id or nil, hit and hit.id or nil
+    local label = mob.name..' #'..mob.index
+    if not seen then
+        seen = {}
+        target_state.log[mob.id] = seen
+        log_target(label..' first seen ('..settings.target_mode..'): '..target_resolver.describe(result, name_of))
+    else
+        if seen.game ~= game_id then log_target(label..' game '..name_of(seen.game)..' -> '..name_of(game_id)) end
+        if seen.hit ~= hit_id then log_target(label..' hit '..name_of(seen.hit)..' -> '..name_of(hit_id)) end
+        if seen.shown ~= result.id then
+            log_target(label..' answer '..name_of(seen.shown)..' -> '..name_of(result.id)..' ('..(result.source or 'none')..')')
+        end
+    end
+    seen.game, seen.hit, seen.shown = game_id, hit_id, result.id
+
+    if state.why then
+        target_state.why_lines[#target_state.why_lines+1] = mob.name..': '..target_resolver.describe(result, name_of)
+    end
+    return result
+end
+
+-- Once a second: forget enemies that are gone and, in new mode, add enemies
+-- whose game target is a party member to the aggro rows even before they act.
+local function target_tick()
+    local now = os.clock()
+    if target_state.next_tick and now < target_state.next_tick then return end
+    target_state.next_tick = now + 1
+    for id in pairs(target_state.log) do
+        local m = windower.ffxi.get_mob_by_id(id)
+        if not m or m.hpp == 0 then
+            target_state.log[id], target_state.prev[id], target_state.cache[id] = nil, nil, nil
+        end
+    end
+    if settings.target_mode == 'classic' or not player_id or state.in_cs then return end
+    for _, m in pairs(windower.ffxi.get_mob_array()) do
+        if m.spawn_type == 16 and m.status == 1 and m.hpp and m.hpp > 0 and not tracked_enmity[m.id]
+                and m.target_index and m.target_index > 0 and m.distance and m.distance <= 2500 then
+            local victim = windower.ffxi.get_mob_by_index(m.target_index)
+            if victim and is_party_member_or_pet(victim.id) then
+                tracked_enmity[m.id] = {mob = m.id, time = os.time()}
+                log_target(m.name..' #'..m.index..' added to aggro rows (game target '..victim.name..')')
+            end
+        end
+    end
+end
+
+-- Draws the //eb why lines under the main bar (the box can be dragged).
+local function render_why()
+    if not state.why or not target_bar then
+        if why_text then why_text:hide() end
+        return
+    end
+    if not why_text then
+        why_text = texts.new('', {
+            pos = {x = target_bar.x, y = target_bar.y + 26},
+            text = {size = 10, font = 'Arial', stroke = {width = 2, alpha = 200, red = 0, green = 0, blue = 0}},
+            flags = {draggable = true},
+            bg = {visible = true, alpha = 110},
+        })
+    end
+    local lines = target_state.why_lines
+    local header = string.format('EnemyBar targets: %s mode, facing %.2f rad, hit %gs, log %s',
+        settings.target_mode, settings.target_facing_tolerance, settings.target_hit_seconds,
+        settings.target_log and 'on' or 'off')
+    why_text:text(header..'\n'..(#lines > 0 and table.concat(lines, '\n') or '(no enemy shown)'))
+    why_text:show()
 end
 
 -- sort by hpp (lowest -> highest) then group by debuff status.
@@ -432,12 +594,56 @@ local function valid_dimension(setting,raw)
     return v and v==math.floor(v) and v>=range[1] and v<=range[2]
 end
 
+-- Global targeting commands. Returns true when it handled the command.
+local function handle_target_command(c, args)
+    local function report()
+        windower.add_to_chat(207, string.format('EnemyBar: targetmode %s; why %s; targetlog %s; facing %.2f rad; hit %gs; switch fade %s %gs',
+            settings.target_mode, state.why and 'on' or 'off', settings.target_log and 'on' or 'off',
+            settings.target_facing_tolerance, settings.target_hit_seconds,
+            settings.target_switch_fade and 'on' or 'off', settings.target_switch_duration))
+    end
+    local function flag(current)
+        if not args[1] then return not current end
+        return normalize_boolean(args[1])
+    end
+    if c == 'targetmode' then
+        local mode = args[1] and args[1]:lower()
+        if mode and mode ~= 'new' and mode ~= 'classic' then
+            windower.add_to_chat(123, 'EnemyBar: //eb targetmode [new|classic]'); return true
+        end
+        if mode then settings.target_mode = mode; settings:save() end
+        report(); return true
+    elseif c == 'why' then
+        local v = flag(state.why)
+        if v == nil then windower.add_to_chat(123, 'EnemyBar: //eb why [on/off]'); return true end
+        state.why = v; report(); return true
+    elseif c == 'targetlog' or c == 'target_switch_fade' then
+        local key = c == 'targetlog' and 'target_log' or 'target_switch_fade'
+        local v = flag(settings[key])
+        if v == nil then windower.add_to_chat(123, 'EnemyBar: //eb '..c..' [on/off]'); return true end
+        settings[key] = v; settings:save()
+        if bars and bars.switch_fade then bars.switch_fade.enabled = settings.target_switch_fade ~= false end
+        report(); return true
+    elseif c == 'target_facing_tolerance' or c == 'target_hit_seconds' or c == 'target_switch_duration' then
+        local limits = {target_facing_tolerance = {0.01, 1}, target_hit_seconds = {0.5, 30}, target_switch_duration = {0.05, 3}}
+        local v, range = tonumber(args[1]), limits[c]
+        if args[1] and (not v or v < range[1] or v > range[2]) then
+            windower.add_to_chat(123, 'EnemyBar: '..c..' must be '..range[1]..'..'..range[2]); return true
+        end
+        if v then settings[c] = v; settings:save() end
+        if bars and bars.switch_fade then bars.switch_fade.duration = settings.target_switch_duration end
+        report(); return true
+    end
+    return false
+end
+
 function handle_command(c, ...)
     if not c then c='help' end
     local args = L{...}
     c = c:lower()
     if c=='restart' or c=='unload' then lifecycle:request(c);return end
     if lifecycle.pending then return end
+    if handle_target_command(c, args) then return end
     if c=='hidetarget' or c=='native_target' then
         local enabled
         if args[1] then
@@ -507,9 +713,9 @@ function handle_command(c, ...)
         local name=normalize_bar_name(frame_arg or 't')
         local low,high=1,100
         if args[1]=='ghost' then low,high=0,99 end
-        if not S{'ghost','hp','heal','kill','spark'}:contains(args[1]) or not name or name=='all' or
+        if not S{'ghost','hp','heal','kill','spark','switch'}:contains(args[1]) or not name or name=='all' or
             (numeric_arg and (not hpp or hpp<low or hpp>high or hpp~=math.floor(hpp))) then
-            windower.add_to_chat(123,'EnemyBar: preview ghost [0..99] [bar], preview heal/kill/spark [bar], preview hp <1..100> [bar], or preview off');return
+            windower.add_to_chat(123,'EnemyBar: preview ghost [0..99] [bar], preview heal/kill/spark/switch [bar], preview hp <1..100> [bar], or preview off');return
         end
         if state.in_cs then windower.add_to_chat(123,'EnemyBar: preview unavailable during cutscenes');return end
         local frame=settings[name..'_bar']
@@ -615,6 +821,10 @@ function handle_command(c, ...)
     if c == 'status' then
         windower.add_to_chat(207,'EnemyBar '.._addon.version..': setup '..(state.setup and (state.setup_scope or 'all') or 'off'))
         windower.add_to_chat(207,'  native target hiding '..(settings.hide_native_target and 'ON' or 'OFF')..': '..native_target.status())
+        windower.add_to_chat(207,string.format('  targeting: mode %s, why %s, log %s, facing %.2f rad, hit %gs, switch fade %s %gs',
+            settings.target_mode,state.why and 'on' or 'off',settings.target_log and 'on' or 'off',
+            settings.target_facing_tolerance,settings.target_hit_seconds,
+            settings.target_switch_fade and 'on' or 'off',settings.target_switch_duration))
         for _,name in ipairs(frame_names) do
             local f=settings[name..'_bar']
             windower.add_to_chat(207,string.format('%s: %s, width %g, saved pos %g %g, locked %s, bounds %s, trail %s',
@@ -923,6 +1133,8 @@ windower.register_event('prerender', function()
             native_warning_shown=true
         end
     end
+    target_state.frame = target_state.frame + 1
+    target_state.why_lines = {}
     gauge_effects.update_ghosts()
     animation_preview.update()
     local ui=windower.get_windower_settings()
@@ -934,7 +1146,10 @@ windower.register_event('prerender', function()
         update_bar(subtarget_bar, windower.ffxi.get_mob_by_target('st'), settings.subtarget_bar.show)
         update_bar(focustarget_bar, state.focustarget and windower.ffxi.get_mob_by_id(state.focustarget) or nil, settings.focustarget_bar.show)
         update_aggro_bars(settings.aggro_bar.show)
+        target_tick()
+        render_why()
     else
+        if why_text then why_text:hide() end
         update_bar(target_bar, nil, false)
         update_bar(subtarget_bar, nil, false)
         update_bar(focustarget_bar, nil, false)

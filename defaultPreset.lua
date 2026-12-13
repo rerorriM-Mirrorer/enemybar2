@@ -363,5 +363,13 @@ preset.target_bar.distance_y=9
 -- Native target bar is replaced by EnemyBar2; keep the 3D target arrow.
 -- Character-specific config overrides this default after load.
 preset.hide_native_target=true
+-- A: Target1 targeting (global). target_mode 'new' uses targetResolver.lua;
+-- 'classic' keeps the original action-packet + looking_at behaviour.
+preset.target_mode='new'
+preset.target_log=true                -- data/logs/targets_<name>.log
+preset.target_facing_tolerance=0.15   -- radians either side (about 8.6 degrees)
+preset.target_hit_seconds=4           -- seconds a hit still counts as current
+preset.target_switch_fade=true        -- fade the target name in when it changes
+preset.target_switch_duration=0.3     -- seconds
 return preset
 end

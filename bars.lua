@@ -5,6 +5,16 @@ local distance_display = require('distanceDisplay')
 -- Meta class
 bars = {x_res = windower.get_windower_settings().ui_x_res,y_res = windower.get_windower_settings().ui_y_res}
 
+-- A: Target1 target-switch animation. When the "enemy's target" name changes
+-- (or appears), the new name fades in while sliding up into place.
+-- enemybar2.lua copies the saved settings in here; these are the defaults.
+bars.switch_fade = {
+    enabled = true,  -- target_switch_fade on/off
+    duration = 0.3,  -- seconds for the fade (target_switch_duration)
+    slide = 4,       -- pixels the new name rises while fading in
+}
+bars.clock = function() return os.clock() end
+
 -- Base class method new
 
 function bars.new(bar_settings, main_bar)
@@ -179,7 +189,8 @@ function bars.move(o,x,y)
 	o.name_text:pos(x+math.floor(o.width/100), y+3+(14-o.font_size)/4)
 	o.action_text:pos(-(bars.x_res-(x+o.width-math.floor(o.width/100))),y-o.font_size+2)
 	o.attention_arrow_image:pos(x+o.width+8, y)
-	o.target_name_text:pos(x+o.width+24,y-math.floor(o.font_size/2)+2)
+	o.enmity_x,o.enmity_y = x+o.width+24,y-math.floor(o.font_size/2)+2
+	o.target_name_text:pos(o.enmity_x,o.enmity_y)
 	bars.position_distance(o)
 	o.target_status_image:pos(x+o.width + 4, y)
 end
@@ -239,6 +250,7 @@ end
 function bars.hide(o)
 	if not o then return end
     o.target_id = nil
+    o.enmity_mob, o.enmity_name, o.enmity_at = nil, nil, nil
 	o.distance_text:hide()
 	o.target_indicator_image:hide()
 	if o.gauge then
@@ -323,6 +335,24 @@ function bars.update_action(o, a, debug)
 	end
 end
 
+-- Applies the switch fade for this frame: k runs 0..1 over the duration.
+local function apply_switch_fade(o)
+	local fade = bars.switch_fade
+	local k = 1
+	if o.enmity_at and fade.enabled and fade.duration > 0 then
+		k = math.min(1, (bars.clock()-o.enmity_at)/fade.duration)
+	end
+	if k >= 1 then o.enmity_at = nil end
+	local eased = 1-(1-k)*(1-k) -- quick start, gentle landing
+	local base = o.color.alpha or 255
+	o.target_name_text:alpha(math.floor(255*eased+.5))
+	o.target_name_text:stroke_alpha(math.floor(180*eased+.5))
+	o.attention_arrow_image:alpha(math.floor(base*eased+.5))
+	if o.enmity_x then
+		o.target_name_text:pos(o.enmity_x, o.enmity_y+math.floor((1-eased)*(fade.slide or 0)+.5))
+	end
+end
+
 function bars.update_enmity(o, name, color)
 	if not o then return end
 	if name and o.show_target then
@@ -330,10 +360,22 @@ function bars.update_enmity(o, name, color)
 			o.attention_arrow_image:color(color.red, color.green, color.blue)
 			o.target_name_text:color(color.red, color.green, color.blue)
 		end
+		-- A: the same enemy getting a new target name (or one appearing from
+		-- nothing) starts the switch fade. A row that now shows a different
+		-- enemy (aggro rows re-sort by HP) just snaps, like the rest of the row.
+		if o.enmity_mob ~= o.target_id then
+			o.enmity_mob, o.enmity_name, o.enmity_at = o.target_id, name, nil
+		elseif o.enmity_name ~= name then
+			o.enmity_at = bars.switch_fade.enabled and bars.clock() or nil
+			o.enmity_name = name
+		end
 		o.target_name_text.pc = name
+		apply_switch_fade(o)
 		o.target_name_text:show()
 		o.attention_arrow_image:show()
 	else
+		-- Remember the enemy: when it gains a target name, the name fades in.
+		o.enmity_mob, o.enmity_name, o.enmity_at = o.target_id, nil, nil
 		o.target_name_text:hide()
 		o.attention_arrow_image:hide()
 	end

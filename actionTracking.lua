@@ -3,6 +3,10 @@ res = require('resources')
 tracked_actions = {}
 tracked_enmity = {}
 tracked_debuff = {}
+-- A: Target1. [mob id] = {id=, time=} : the last party member or pet this enemy
+-- acted on (any action packet: melee, TP move, spell, including "readies" /
+-- "starts casting"). time uses os.clock() seconds. Read by targetResolver.
+tracked_victim = {}
 framerate = 75
 clean_actions_delay = framerate
 clean_actions_tick = clean_actions_delay
@@ -61,6 +65,10 @@ function track_enmity(ai)
         	mob = target_id
         end
 
+        if pc and mob and actor_id == mob and i == 1 then
+            -- A: Target1 hit reading. Only the first target, as below.
+            tracked_victim[mob] = {id=pc, time=os.clock()}
+        end
         if pc and mob then
             -- we have npc/pc interaction
             -- if the actor is the npc, then we know there's enmity. Otherwise, if the target of the pc spell isn't tracked, it definitely hates the pc now.
@@ -240,6 +248,13 @@ function clean_tracked_actions()
         end
     end
 
+    -- A: Target1 hit readings stay a minute at most, and go with their enemy.
+    local clock = os.clock()
+    for id,victim in pairs(tracked_victim) do
+        local mob = windower.ffxi.get_mob_by_id(id)
+        if not mob or mob.hpp == 0 or clock - victim.time > 60 then tracked_victim[id] = nil end
+    end
+
     for id,debuffs in pairs(tracked_debuff) do
         local mob = windower.ffxi.get_mob_by_id(id)
         if not mob or mob.hpp == 0 then
@@ -262,4 +277,5 @@ function reset_tracked_actions()
     tracked_actions = {}
     tracked_enmity = {}
     tracked_debuff = {}
+    tracked_victim = {}
 end

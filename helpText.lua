@@ -2,7 +2,7 @@
 require('chat')
 local help={}
 local sections={}
-local order={'general','flash','ghost','underbar','shake','timing','layout','appearance'}
+local order={'general','targeting','flash','ghost','underbar','shake','timing','layout','appearance'}
 local function add(topic,syntax,description)
     sections[topic]=sections[topic] or {}
     sections[topic][#sections[topic]+1]={syntax,description}
@@ -13,7 +13,7 @@ end
 local function toggle(topic,name,description)
     add(topic,name..' [on/off] [bar]',description..'; bare toggles')
 end
-add('general','help [topic]','Topics: general, flash, ghost, underbar, shake, timing, layout, appearance, all')
+add('general','help [topic]','Topics: general, targeting, flash, ghost, underbar, shake, timing, layout, appearance, all')
 add('general','distance [on/off] [bar]','Client distance at right tip; near <=22, mid <=30, far >30')
 add('general','distance_style <default|distanceplus> [bar]','Bar text style or regular Verdana 11')
 add('general','distance_x <pixels> [bar]','Horizontal offset from right-tip anchor; -500..500')
@@ -29,6 +29,15 @@ add('general','unload','Clean up and unload EnemyBar2 once')
 add('general','defaults animations [bar]','Apply baked animation preset; retain positions, widths and fonts')
 add('general','defaults layout [bar]','Restore Cioara-inspired placement explicitly; retain appearance (default all)')
 add('general','defaults profile [bar]','Apply all Cioara bar defaults, including layout and effects (default all); save current data first')
+-- A: Target1 targeting commands (global, not per bar).
+add('targeting','targetmode [new|classic]','Who an enemy targets: new = hit + game target + facing; classic = original; bare reports')
+add('targeting','why [on/off]','Debug lines under the main bar: hit / game / facing readings and the answer; bare toggles')
+add('targeting','targetlog [on/off]','Log target changes to data/logs/targets_<name>.log; bare toggles')
+add('targeting','target_facing_tolerance <0.01..1>','Radians either side of straight ahead; default 0.15 (about 8.6 degrees)')
+add('targeting','target_hit_seconds <0.5..30>','Seconds a hit still counts as current; default 4')
+add('targeting','target_switch_fade [on/off]','Fade the target name in when it changes; bare toggles')
+add('targeting','target_switch_duration <0.05..3>','Seconds for that fade; default 0.3')
+add('targeting','preview switch [bar]','Cycle the target name a few times to see the fade')
 add('general','preview ghost [0..99] [bar]','Replay 100% to the chosen HP (default 5); 0 shows a one-hit kill')
 add('general','preview kill [bar]','Replay a 20%->0% finish with its spark; a ghost only if ghost_threshold is below 20')
 add('ghost','death_spark_style <classic|vivid> [bar]','Original glint or fuller arms and brighter release')

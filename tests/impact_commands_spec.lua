@@ -119,6 +119,7 @@ preview_args=nil
 handle_command('preview','ghost','100');handle_command('preview','ghost','-1');handle_command('preview','ghost','5.5')
 handle_command('preview','ghost','50','all');handle_command('preview','ghost','bogus')
 assert(preview_args==nil)
+handle_command('preview','switch');assert(preview_args[5]=='switch' and preview_args[6]==true)
 handle_command('preview','kill')
 assert(preview_args[5]=='kill' and preview_args[6]==true)
 handle_command('preview','spark')
