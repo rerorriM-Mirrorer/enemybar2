@@ -18,6 +18,8 @@ resolver.defaults={
     facing_tolerance=0.15, -- radians either side of straight ahead (about 8.6 degrees)
     hit_seconds=4,         -- seconds a hit still counts as current
     facing_range=30,       -- yalms; candidates further away are never "faced"
+    facing_hold=0.6,       -- seconds facing must stay on one character to count
+    blank_seconds=1,       -- seconds without support before an answer goes blank
 }
 
 -- Status ids that stop an enemy turning: sleep 2/19, petrify 7, stun 10, bind 11, terror 28.
@@ -71,71 +73,96 @@ end
 --   now        seconds (any clock, same one used for hit.time)
 --   hit        {id=, time=} last character the enemy acted on, or nil
 --   game       entity from mob.target_index, or nil when unset/unknown
---   previous   {id=} last answer for this enemy, or nil
+--   memo       a table the caller keeps per enemy between calls (answer, timers)
 --   candidates list of party members and pets (entities with id, x, y)
---   get        function(id) -> entity or nil, to look up hit/previous positions
+--   get        function(id) -> entity or nil, to look up hit/answer positions
 --   can_turn   false while asleep/petrified/stunned/bound/terrorized
---   opts       optional {facing_tolerance=, hit_seconds=, facing_range=}
--- returns {id=, source='hit'|'game'|'held'|'facing'|nil, readings={...}}
+--   opts       optional {facing_tolerance=, hit_seconds=, facing_range=,
+--              facing_hold=, blank_seconds=}
+-- returns {id=, source='hit'|'game'|'turning'|'held'|'facing'|nil, readings={...}}
+--
+-- Target2 (2026-12-13, after A's first logs): facing only counts once it has
+-- pointed at the same character for facing_hold seconds, a fresh hit stands on
+-- its own, and an answer only goes blank after blank_seconds with no support.
+-- That removes the sub-second flicker seen with several enemies around a party.
 function resolver.resolve(input)
     local opts=input.opts or {}
     local tol=opts.facing_tolerance or resolver.defaults.facing_tolerance
     local hit_seconds=opts.hit_seconds or resolver.defaults.hit_seconds
-    local mob,get=input.mob,input.get or function() return nil end
+    local hold=opts.facing_hold or resolver.defaults.facing_hold
+    local blank=opts.blank_seconds or resolver.defaults.blank_seconds
+    local mob,get,now=input.mob,input.get or function() return nil end,input.now
+    local memo=input.memo or {}
     local can_turn=input.can_turn~=false
-    local function facing_ok(entity)
-        -- An enemy that can't turn keeps its last target; facing proves nothing then.
-        if not can_turn then return true end
-        return entity~=nil and resolver.faces(mob,entity,tol)
-    end
+    local engaged=mob.status==1
 
     local readings={}
     local hit=input.hit
     if hit and hit.id then
-        local age=input.now-(hit.time or input.now)
+        local age=now-(hit.time or now)
         local entity=get(hit.id)
-        readings.hit={id=hit.id,age=age,fresh=age<=hit_seconds,faces=entity and resolver.faces(mob,entity,tol) or false}
+        readings.hit={id=hit.id,age=age,fresh=age<=hit_seconds,
+            faces=entity and resolver.faces(mob,entity,tol) or false,
+            delta=entity and resolver.facing_delta(mob,entity) or nil}
     end
     local game=input.game
     if game and game.id and game.id~=mob.id then
         readings.game={id=game.id,faces=resolver.faces(mob,game,tol)}
     end
-    local faced=resolver.faced(mob,input.candidates,tol,opts.facing_range)
-    if faced then readings.facing={id=faced.id} end
+    -- Facing has to stay on the same character for `hold` seconds to count.
+    local faced=can_turn and resolver.faced(mob,input.candidates,tol,opts.facing_range) or nil
+    local faced_id=faced and faced.id or nil
+    if faced_id~=memo.face_id then memo.face_id,memo.face_since=faced_id,now end
+    local steady=faced_id and now-(memo.face_since or now)>=hold-1e-9 and faced_id or nil
+    if faced_id then readings.facing={id=faced_id,steady=steady~=nil} end
 
-    local result={readings=readings}
+    local id,source
     local h,g=readings.hit,readings.game
-    -- 1. A fresh hit, unless the game already names someone else the enemy has
-    --    turned to face (the switch shows in target_index before the next hit lands).
-    if h and h.fresh and facing_ok(get(h.id)) then
-        if g and g.id~=h.id and can_turn and g.faces then
-            result.id,result.source=g.id,'game'
+    if h and h.fresh then
+        -- 1. A fresh hit is the answer, unless the enemy has steadily turned to
+        --    someone else since (the switch shows before its next hit lands).
+        -- "Since" matters: the turn must have started after that hit landed.
+        if steady and steady~=h.id and (hit.time or now)<(memo.face_since or now) then
+            id=steady
+            source=(g and g.id==steady) and 'game' or 'turning'
         else
-            result.id,result.source=h.id,'hit'
+            id,source=h.id,'hit'
         end
-    -- 2. The game's own target field.
     elseif g then
-        result.id,result.source=g.id,'game'
-    -- 3. Keep the last answer while the enemy still faces that character.
-    elseif input.previous and input.previous.id and facing_ok(get(input.previous.id)) then
-        result.id,result.source=input.previous.id,'held'
-    -- 4. An engaged enemy facing a party member it hasn't acted on yet.
-    elseif faced and mob.status==1 then
-        result.id,result.source=faced.id,'facing'
+        -- 2. The game's own target field.
+        id,source=g.id,'game'
+    elseif memo.answer then
+        -- 3. Keep the last answer while nothing contradicts it: a steady turn to
+        --    someone else replaces it; losing sight of it blanks after `blank`.
+        if steady and steady~=memo.answer and engaged then
+            id,source=steady,'facing'
+        else
+            local entity=get(memo.answer)
+            local supported=not can_turn or (entity~=nil and resolver.faces(mob,entity,tol))
+            if supported then memo.lost_since=nil
+            else memo.lost_since=memo.lost_since or now end
+            if supported or now-memo.lost_since<blank-1e-9 then id,source=memo.answer,'held' end
+        end
+    elseif steady and engaged then
+        -- 4. An engaged enemy steadily facing someone it hasn't acted on yet.
+        id,source=steady,'facing'
     end
-    return result
+    if id~=memo.answer then memo.lost_since=nil end
+    memo.answer=id
+    return {id=id,source=source,readings=readings}
 end
 
 -- Short one-line summary for //eb why: "hit Myrr 1.2s | game Myrr | face Myrr > Myrr (hit)".
-function resolver.describe(result,name_of)
+function resolver.describe(result,name_of,extra)
     name_of=name_of or function(id) return tostring(id) end
     local r=result.readings or {}
     local parts={}
     if r.hit then
-        parts[#parts+1]=string.format('hit %s %.1fs%s',name_of(r.hit.id),r.hit.age,r.hit.faces and '' or ' (not faced)')
+        local angle=r.hit.delta and string.format(' %ddeg',math.floor(math.deg(r.hit.delta)+.5)) or ''
+        parts[#parts+1]=string.format('hit %s %.1fs%s',name_of(r.hit.id),r.hit.age,angle)
     else parts[#parts+1]='hit -' end
-    parts[#parts+1]=r.game and ('game '..name_of(r.game.id)) or 'game -'
-    parts[#parts+1]=r.facing and ('face '..name_of(r.facing.id)) or 'face -'
+    parts[#parts+1]=(r.game and ('game '..name_of(r.game.id)) or 'game -')..(extra or '')
+    parts[#parts+1]=r.facing and ('face '..name_of(r.facing.id)..(r.facing.steady and '' or '?')) or 'face -'
     local answer=result.id and (name_of(result.id)..' ('..result.source..')') or 'none'
     return table.concat(parts,' | ')..' > '..answer
 end

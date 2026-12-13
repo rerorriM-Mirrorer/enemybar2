@@ -82,9 +82,10 @@ state.focustarget = nil
 state.in_cs = false
 local snap_keys={}
 
--- A: Target1 state. prev = last answer per enemy, log = last logged readings
--- per enemy, cache = this frame's answer per enemy, why_lines = //eb why text.
-local target_state={prev={},log={},cache={},why_lines={},frame=0}
+-- A: Target1/2 state. memo = the resolver's per-enemy memory (answer, timers),
+-- log = last logged readings per enemy, cache = this frame's answer per enemy,
+-- why_lines = //eb why text.
+local target_state={memo={},log={},cache={},why_lines={},frame=0}
 local why_text
 
 local function destroy_live_bars()
@@ -334,19 +335,25 @@ end
 function resolve_enemy_target(mob)
     local cached = target_state.cache[mob.id]
     if cached and cached.frame == target_state.frame then return cached.result end
-    local raw_game = mob.target_index and mob.target_index > 0 and windower.ffxi.get_mob_by_index(mob.target_index) or nil
+    -- Target2: keep the raw target_index number too, so the log can tell
+    -- "empty for monsters" apart from "a number that doesn't resolve".
+    local ti = mob.target_index
+    local raw_game = ti and ti > 0 and windower.ffxi.get_mob_by_index(ti) or nil
+    local ti_text = ' (ti '..tostring(ti)..(ti and ti > 0 and not raw_game and ' unresolved' or '')..')'
     local hit = tracked_victim[mob.id]
+    local memo = target_state.memo[mob.id]
+    if not memo then memo = {}; target_state.memo[mob.id] = memo end
     local result = target_resolver.resolve{
         mob = mob, now = os.clock(), hit = hit,
         -- Only an engaged enemy's game target counts; the raw value is still logged.
         game = mob.status == 1 and raw_game or nil,
-        previous = target_state.prev[mob.id],
+        memo = memo,
         candidates = party_entities(),
         get = windower.ffxi.get_mob_by_id,
         can_turn = can_turn(mob),
-        opts = {facing_tolerance = settings.target_facing_tolerance, hit_seconds = settings.target_hit_seconds},
+        opts = {facing_tolerance = settings.target_facing_tolerance, hit_seconds = settings.target_hit_seconds,
+            facing_hold = settings.target_facing_hold, blank_seconds = settings.target_blank_seconds},
     }
-    target_state.prev[mob.id] = result.id and {id = result.id} or nil
     target_state.cache[mob.id] = {frame = target_state.frame, result = result}
 
     -- Log only changes, so the timestamps show which reading moved first.
@@ -356,18 +363,23 @@ function resolve_enemy_target(mob)
     if not seen then
         seen = {}
         target_state.log[mob.id] = seen
-        log_target(label..' first seen ('..settings.target_mode..'): '..target_resolver.describe(result, name_of))
+        log_target(label..' first seen ('..settings.target_mode..'): '..target_resolver.describe(result, name_of, ti_text))
     else
+        if seen.ti ~= ti then log_target(label..' target_index '..tostring(seen.ti)..' -> '..tostring(ti)..
+            (raw_game and (' = '..raw_game.name) or (ti and ti > 0 and ' (not found)' or ''))) end
         if seen.game ~= game_id then log_target(label..' game '..name_of(seen.game)..' -> '..name_of(game_id)) end
         if seen.hit ~= hit_id then log_target(label..' hit '..name_of(seen.hit)..' -> '..name_of(hit_id)) end
         if seen.shown ~= result.id then
-            log_target(label..' answer '..name_of(seen.shown)..' -> '..name_of(result.id)..' ('..(result.source or 'none')..')')
+            -- Target2: the hit's facing angle shows how closely the enemy faced its victim.
+            local h = result.readings.hit
+            local angle = h and h.delta and string.format(' [hit %s %ddeg]', name_of(h.id), math.floor(math.deg(h.delta)+.5)) or ''
+            log_target(label..' answer '..name_of(seen.shown)..' -> '..name_of(result.id)..' ('..(result.source or 'none')..')'..angle)
         end
     end
-    seen.game, seen.hit, seen.shown = game_id, hit_id, result.id
+    seen.game, seen.hit, seen.shown, seen.ti = game_id, hit_id, result.id, ti
 
     if state.why then
-        target_state.why_lines[#target_state.why_lines+1] = mob.name..': '..target_resolver.describe(result, name_of)
+        target_state.why_lines[#target_state.why_lines+1] = mob.name..': '..target_resolver.describe(result, name_of, ti_text)
     end
     return result
 end
@@ -378,10 +390,14 @@ local function target_tick()
     local now = os.clock()
     if target_state.next_tick and now < target_state.next_tick then return end
     target_state.next_tick = now + 1
-    for id in pairs(target_state.log) do
+    -- Forget an enemy once it is dead, or missing for 10 s (a brief gap no
+    -- longer restarts its log with a fresh "first seen").
+    for id, seen in pairs(target_state.log) do
         local m = windower.ffxi.get_mob_by_id(id)
-        if not m or m.hpp == 0 then
-            target_state.log[id], target_state.prev[id], target_state.cache[id] = nil, nil, nil
+        if m and m.hpp > 0 then seen.missing_since = nil
+        elseif not m and not seen.missing_since then seen.missing_since = now end
+        if (m and m.hpp == 0) or (seen.missing_since and now - seen.missing_since > 10) then
+            target_state.log[id], target_state.memo[id], target_state.cache[id] = nil, nil, nil
         end
     end
     if settings.target_mode == 'classic' or not player_id or state.in_cs then return end
@@ -412,9 +428,9 @@ local function render_why()
         })
     end
     local lines = target_state.why_lines
-    local header = string.format('EnemyBar targets: %s mode, facing %.2f rad, hit %gs, log %s',
-        settings.target_mode, settings.target_facing_tolerance, settings.target_hit_seconds,
-        settings.target_log and 'on' or 'off')
+    local header = string.format('EnemyBar targets: %s mode, facing %.2f rad hold %gs, hit %gs, blank %gs, log %s  (? = facing not steady yet)',
+        settings.target_mode, settings.target_facing_tolerance, settings.target_facing_hold, settings.target_hit_seconds,
+        settings.target_blank_seconds, settings.target_log and 'on' or 'off')
     why_text:text(header..'\n'..(#lines > 0 and table.concat(lines, '\n') or '(no enemy shown)'))
     why_text:show()
 end
@@ -597,10 +613,10 @@ end
 -- Global targeting commands. Returns true when it handled the command.
 local function handle_target_command(c, args)
     local function report()
-        windower.add_to_chat(207, string.format('EnemyBar: targetmode %s; why %s; targetlog %s; facing %.2f rad; hit %gs; switch fade %s %gs',
+        windower.add_to_chat(207, string.format('EnemyBar: targetmode %s; why %s; targetlog %s; facing %.2f rad, hold %gs; hit %gs; blank %gs; switch fade %s %gs',
             settings.target_mode, state.why and 'on' or 'off', settings.target_log and 'on' or 'off',
-            settings.target_facing_tolerance, settings.target_hit_seconds,
-            settings.target_switch_fade and 'on' or 'off', settings.target_switch_duration))
+            settings.target_facing_tolerance, settings.target_facing_hold, settings.target_hit_seconds,
+            settings.target_blank_seconds, settings.target_switch_fade and 'on' or 'off', settings.target_switch_duration))
     end
     local function flag(current)
         if not args[1] then return not current end
@@ -624,8 +640,10 @@ local function handle_target_command(c, args)
         settings[key] = v; settings:save()
         if bars and bars.switch_fade then bars.switch_fade.enabled = settings.target_switch_fade ~= false end
         report(); return true
-    elseif c == 'target_facing_tolerance' or c == 'target_hit_seconds' or c == 'target_switch_duration' then
-        local limits = {target_facing_tolerance = {0.01, 1}, target_hit_seconds = {0.5, 30}, target_switch_duration = {0.05, 3}}
+    elseif c == 'target_facing_tolerance' or c == 'target_hit_seconds' or c == 'target_switch_duration'
+            or c == 'target_facing_hold' or c == 'target_blank_seconds' then
+        local limits = {target_facing_tolerance = {0.01, 1}, target_hit_seconds = {0.5, 30}, target_switch_duration = {0.05, 3},
+            target_facing_hold = {0, 5}, target_blank_seconds = {0, 10}}
         local v, range = tonumber(args[1]), limits[c]
         if args[1] and (not v or v < range[1] or v > range[2]) then
             windower.add_to_chat(123, 'EnemyBar: '..c..' must be '..range[1]..'..'..range[2]); return true
@@ -821,10 +839,10 @@ function handle_command(c, ...)
     if c == 'status' then
         windower.add_to_chat(207,'EnemyBar '.._addon.version..': setup '..(state.setup and (state.setup_scope or 'all') or 'off'))
         windower.add_to_chat(207,'  native target hiding '..(settings.hide_native_target and 'ON' or 'OFF')..': '..native_target.status())
-        windower.add_to_chat(207,string.format('  targeting: mode %s, why %s, log %s, facing %.2f rad, hit %gs, switch fade %s %gs',
+        windower.add_to_chat(207,string.format('  targeting: mode %s, why %s, log %s, facing %.2f rad hold %gs, hit %gs, blank %gs, switch fade %s %gs',
             settings.target_mode,state.why and 'on' or 'off',settings.target_log and 'on' or 'off',
-            settings.target_facing_tolerance,settings.target_hit_seconds,
-            settings.target_switch_fade and 'on' or 'off',settings.target_switch_duration))
+            settings.target_facing_tolerance,settings.target_facing_hold,settings.target_hit_seconds,
+            settings.target_blank_seconds,settings.target_switch_fade and 'on' or 'off',settings.target_switch_duration))
         for _,name in ipairs(frame_names) do
             local f=settings[name..'_bar']
             windower.add_to_chat(207,string.format('%s: %s, width %g, saved pos %g %g, locked %s, bounds %s, trail %s',

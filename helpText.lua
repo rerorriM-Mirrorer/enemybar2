@@ -35,6 +35,8 @@ add('targeting','why [on/off]','Debug lines under the main bar: hit / game / fac
 add('targeting','targetlog [on/off]','Log target changes to data/logs/targets_<name>.log; bare toggles')
 add('targeting','target_facing_tolerance <0.01..1>','Radians either side of straight ahead; default 0.15 (about 8.6 degrees)')
 add('targeting','target_hit_seconds <0.5..30>','Seconds a hit still counts as current; default 4')
+add('targeting','target_facing_hold <0..5>','Seconds facing must stay on one character before it counts; default 0.6')
+add('targeting','target_blank_seconds <0..10>','Seconds with no hit, game target or facing before the name blanks; default 1')
 add('targeting','target_switch_fade [on/off]','Fade the target name in when it changes; bare toggles')
 add('targeting','target_switch_duration <0.05..3>','Seconds for that fade; default 0.3')
 add('targeting','preview switch [bar]','Cycle the target name a few times to see the fade')

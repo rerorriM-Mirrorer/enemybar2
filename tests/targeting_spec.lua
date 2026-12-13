@@ -96,7 +96,7 @@ function normalize_boolean(v)
     v=v:lower();if v=='on' then return true elseif v=='off' then return false end
 end
 local prelude=[[local target_resolver=require('targetResolver')
-local target_state={prev={},log={},cache={},why_lines={},frame=1}
+local target_state={memo={},log={},cache={},why_lines={},frame=1}
 local why_text
 local state={why=true,in_cs=false}
 player_id=100
@@ -112,33 +112,45 @@ by_index[1],by_index[2]=entities[100],entities[101]
 local mob={id=mob_id,index=50,name='Mandragora',x=0,y=0,facing=facing_to(0,0,10,0),status=1,hpp=90,
     spawn_type=16,target_index=2,distance=25}
 entities[mob_id]=mob;by_index[50]=mob
+-- A controlled clock for the glue (it reads os.clock).
+local real_clock=os.clock
+local clock=500;os.clock=function() return clock end
+local function frame(t) clock=t;env.target_state.frame=env.target_state.frame+1 end
 -- Game says Clairvaux but the enemy still faces Myrr, whom it just hit: keep Myrr.
-tracked_victim[mob_id]={id=100,time=os.clock()}
+tracked_victim[mob_id]={id=100,time=499.5}
 local r=resolve_enemy_target(mob)
-ok(r.id==100 and r.source=='hit','glue: fresh faced hit')
-ok(env.target_state.why_lines[1]:find('Mandragora: hit Myrr',1,true),'why line collected')
+ok(r.id==100 and r.source=='hit','glue: fresh hit')
+ok(env.target_state.why_lines[1]:find('Mandragora: hit Myrr 0.5s 0deg | game Clairvaux (ti 2)',1,true),'why line with ti: '..env.target_state.why_lines[1])
 ok(resolve_enemy_target(mob)==r,'cached within a frame')
--- Turns to Clairvaux: the game target wins before the next hit.
-env.target_state.frame=2;mob.facing=facing_to(0,0,0,10)
-r=resolve_enemy_target(mob)
-ok(r.id==101 and r.source=='game','glue: turned to game target')
--- Unengaged enemy's game target is not used.
-env.target_state.frame=3;mob.status=0;tracked_victim[mob_id]=nil
+-- Turns to Clairvaux and stays turned 0.6 s: the game target wins before the next hit.
+frame(500.1);mob.facing=facing_to(0,0,0,10)
+r=resolve_enemy_target(mob);ok(r.id==100,'turn not steady yet')
+frame(500.7);r=resolve_enemy_target(mob)
+ok(r.id==101 and r.source=='game','glue: steady turn to the game target')
+-- Unengaged, no hit: holds the last answer while facing it.
+frame(510);mob.status=0;tracked_victim[mob_id]=nil
 r=resolve_enemy_target(mob)
 ok(r.id==101 and r.source=='held','idle: holds last answer while facing')
 -- Asleep (party Sleep landed): facing ignored, last answer kept.
-env.target_state.frame=4;mob.facing=facing_to(0,0,-10,0);tracked_debuff[mob_id]={[2]={}}
+frame(511);mob.facing=facing_to(0,0,-10,0);tracked_debuff[mob_id]={[2]={}}
 r=resolve_enemy_target(mob)
 ok(r.id==101,'asleep keeps the last answer')
 tracked_debuff[mob_id]=nil
+-- target_index that does not resolve is reported as such.
+frame(512);mob.target_index=77
+r=resolve_enemy_target(mob)
+ok(env.target_state.why_lines[#env.target_state.why_lines]:find('(ti 77 unresolved)',1,true),'unresolved ti shown')
+mob.target_index=2
+os.clock=real_clock
 local log=assert(io.open('tests_tmp/data/logs/targets_Cioara.log')):read('*a')
-ok(log:find('Mandragora #50 first seen (new): hit Myrr',1,true),'log first seen')
-ok(log:find('Mandragora #50 answer Myrr -> Clairvaux (game)',1,true),'log answer change')
+ok(log:find('Mandragora #50 first seen (new): hit Myrr 0.5s 0deg | game Clairvaux (ti 2)',1,true),'log first seen')
+ok(log:find('Mandragora #50 answer Myrr -> Clairvaux (game) [hit Myrr 90deg]',1,true),'log answer change with hit angle')
 ok(log:find('Mandragora #50 hit Myrr -> none',1,true),'log hit change')
+ok(log:find('Mandragora #50 target_index 2 -> 77 (not found)',1,true),'log ti change')
 -- Log off writes nothing more.
 settings.target_log=false
 local size=#log
-env.target_state.frame=5;tracked_victim[mob_id]={id=100,time=os.clock()};mob.facing=facing_to(0,0,10,0);mob.status=1
+env.target_state.frame=env.target_state.frame+1;tracked_victim[mob_id]={id=100,time=os.clock()};mob.facing=facing_to(0,0,10,0);mob.status=1
 resolve_enemy_target(mob)
 ok(#assert(io.open('tests_tmp/data/logs/targets_Cioara.log')):read('*a')==size,'targetlog off')
 settings.target_log=true
