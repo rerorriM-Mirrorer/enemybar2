@@ -1,3 +1,32 @@
+## Current Development Status — 2026-12-13 (America/Chicago)
+
+- **Repo/branch:** `rerorriM-Mirrorer/enemybar2` / `test/target-resolver-2026-12-13`, branched from `master` `d801f50` (docs only on top of Batch23 `1e76338`). Package: `EnemyBar2-1.1.1-a.20261213.24-Test24.zip`.
+- **installed_base:** `1e76338` Batch23 (Live: A's `//eb status` shows 1.1.1-a.20251115.23 on 2026-12-13; "2025" read as the 20261115 version string).
+- **Changes (Batch24, Target1):**
+  - `targetResolver.lua` (new, no Windower calls; meant to be shared with Trust): readings hit / game `target_index` / facing; answer = fresh hit still faced, unless the game names someone else the enemy now faces; else game target (engaged only); else last answer while still faced; else someone an engaged enemy faces. Facing ignored while the party's sleep/petrify/stun/bind/terror is on it.
+  - `actionTracking.lua`: `tracked_victim[mob] = {id, time}` from any enemy action whose first target is a party member/pet. Classic tracking untouched.
+  - `//eb targetmode new|classic` (default new; classic = the original name-line path), `//eb why` (debug box), `//eb targetlog` (default on, `data/logs/targets_<name>.log`), `target_facing_tolerance` (0.15 rad), `target_hit_seconds` (4). New mode also adds engaged enemies whose game target is a party member to the aggro rows (1 s tick).
+  - Name-line switch fade: same enemy, new target name fades in over `target_switch_duration` (0.3 s) and rises 4 px; `target_switch_fade` toggle (default on); a row that now shows a different enemy snaps. `//eb preview switch [bar]`.
+  - Factory defaults: Cioara's main-bar ghost settings on every bar (alpha 100, contact 0, lift 0, hover .6, fade .3, drift -1 up/1 right, glow alpha 255 height 33 duration 10, flare 200/60/33, threshold 89); aggro `stack_dir` down; subtarget `show_target` on. Saved characters are unaffected.
+- **Checks run (host, not FFXI):** `luac5.1 -p *.lua tests/*.lua` OK; `lua5.1 tests/<each>_spec.lua` from the addon root: 12/12 pass (new `target_resolver_spec` 26 checks, `targeting_spec` 56 checks). Stale default expectations updated in `entrypoint_spec`, `factory_layout_spec`, `impact_commands_spec` (aggro stack down, ghost timeline, threshold 89).
+- **Live:** none yet for Batch24.
+- **Pending:** live checklist below; how fast `target_index` changes compared with hits (from the log).
+- **Next:** read A's target logs; tune the order; then port `targetResolver.lua` into Trust (Tanker loose enemies, Flank hold, AggroTarget), then healers.
+
+### Batch24 tests (live)
+
+- [ ] Load: `//lua u enemybar2` then `//lua l enemybar2`; `//eb status` shows `1.1.1-a.20261213.24` and a `targeting:` line (mode new, log on, facing 0.15, hit 4s, fade on 0.3s).
+- [ ] `//eb preview switch` on the main bar: the name changes every 1.5 s; each change fades in and rises slightly. Report if it feels too slow/fast (`//eb target_switch_duration 0.2`) or too visible.
+- [ ] Turn on `//eb targetof on all` if needed, then `//eb why`. In a fight with one enemy on the tank: the line reads `hit <tank> ... | game <tank> | face <tank> > <tank> (hit)`.
+- [ ] When the enemy switches to someone else: does the name change before, with, or after its first hit on the new person? Does the switch fade show?
+- [ ] Two or three enemies on different party members: aggro rows show the right names; rows re-sorting by HP should not make names flicker-fade.
+- [ ] Sleep an enemy: its name stays on whoever it last attacked.
+- [ ] An enemy that aggroes but hasn't attacked yet: does it appear in the aggro rows (new mode) before its first hit?
+- [ ] `//eb targetmode classic`, repeat one fight: names should behave as before Batch24. `//eb targetmode new` to return.
+- [ ] After a few fights, send `data/logs/targets_<character>.log` from one or two characters (it shows which reading moved first).
+
+---
+
 ## Current Development Status — 2026-11-20 (America/Chicago)
 
 - Docs sync to canon 2026-11-20.1 (`agents_shared_version` and `workflow_version`); project-specific lines moved to the AGENTS REPO block: none; no runtime change, no FFXI test.

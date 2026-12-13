@@ -1,8 +1,29 @@
 # enemybar2
 
-Native FFXI target, subtarget, focus and aggro health bars for Windower4. Current working test build: **Batch23 ghost threshold, 1.1.1-a.20261115.23** (retains Batch22 Cioara defaults and Batch21 native target hiding). Read `TESTING.md` first for installation, current checks and the cumulative test record.
+Native FFXI target, subtarget, focus and aggro health bars for Windower4. Current working test build: **Batch24 Target1 targeting, 1.1.1-a.20261213.24** (retains Batch23 ghost threshold, Batch22 Cioara defaults and Batch21 native target hiding). Read `TESTING.md` first for installation, current checks and the cumulative test record.
 
 The complete install contains no `data` directory. Overlay its `enemybar2` folder onto the installed addon and reload. Existing saved character settings always take precedence. Fresh-install defaults now follow Cioara's supplied 2026-11-10 effective appearance; coordinates are derived from each client's UI dimensions, not copied from the uploaded character-specific XML.
+
+## Who is the enemy targeting? (Batch24, Target1)
+
+The small name to the right of a bar (turn it on with `//eb targetof on [bar]`) shows whom that enemy is attacking. In the new mode (default) EnemyBar2 works it out from three readings:
+
+- **hit**: the party member or pet the enemy last acted on (a melee round, a TP move, a spell, including the "readies" and "starts casting" messages), counted as current for `target_hit_seconds` (default 4).
+- **game**: the game's own target field for an engaged enemy (`target_index`), the same one Trust uses.
+- **facing**: whom the enemy faces, within `target_facing_tolerance` radians either side (default 0.15, about 8.6 degrees). Only the front counts.
+
+The answer is: a fresh hit on someone it still faces; but if the game already names someone else and the enemy has turned to face them, that person straight away. Otherwise the game target; otherwise the last answer while the enemy still faces that person; otherwise someone an engaged enemy faces. Enemies the party has put to sleep, petrified, stunned, bound or terrorized can't turn, so facing is ignored for them. In the new mode, engaged enemies whose game target is a party member also join the aggro rows before they act.
+
+- `//eb targetmode classic` puts back the original behaviour (action packets plus the old "looking at" check); `//eb targetmode new` returns. Bare `//eb targetmode` reports.
+- `//eb why` shows a debug box under the main bar with each enemy's three readings and the answer, for example `Mandragora: hit Myrr 1.2s | game Myrr | face Myrr > Myrr (hit)`. The box can be dragged.
+- `//eb targetlog [on/off]` (default on) writes every change to `data/logs/targets_<character>.log` with times, so we can see which reading moves first when an enemy switches.
+- `//eb target_switch_fade [on/off]` (default on) and `//eb target_switch_duration <seconds>` (default 0.3): when the same enemy's target changes, the new name fades in and rises 4 pixels into place. `//eb preview switch [bar]` cycles a few names so you can judge it.
+
+`targetResolver.lua` has no Windower calls inside, so the same file can later be used by Trust.
+
+## Ghost-hit factory defaults from Cioara's main bar (Batch24)
+
+Fresh installs (and `//eb defaults animations`) now use Cioara's main-bar ghost settings of 2026-12-13 on every bar: chunk alpha 100, no lift, 0.6 s hover, 0.3 s fade, glow 33 px and flares 60x33 px held for 10 s, threshold 89. Aggro rows stack downward and the subtarget bar shows its target's target, as on Cioara. Saved characters keep their own values.
 
 ## Cioara's November 10 factory defaults (Batch22)
 
@@ -330,3 +351,10 @@ The new default `death_spark_style vivid` uses fuller arms and a brighter releas
 - Detached ghosts now require one observed loss **strictly greater than 90 HP points** (new per-bar `ghost_threshold`, range 1..100). The previous "or any observed killing hit" rule and its small finishing chunks are removed; the closing death spark is unchanged and independent. Super shake still triggers at 75 points. Saved settings, positions and `settings.xml` are untouched: reloads merge the new default, and existing characters see 90 unless they set their own.
 - `//eb preview ghost [0..99] [bar]` now defaults to 100%->5% and accepts a chosen final HP (`0` is a one-hit kill), and reports the loss against the threshold. Help, status and tests report the new setting.
 - Tests: ghost-geometry specs that used 80-point hits are pinned to `ghost_threshold=75`; new specs cover the strict boundary (90 versus 91), kills from 20/50/90/91/95/100%, suppression, the setting's commands and preview forms. Three suites that were already failing at the Batch22 baseline were corrected (see TESTING.md). Live FFXI testing is pending.
+
+### 2026-12-13 — Batch24 Target1 targeting (`1.1.1-a.20261213.24`)
+
+- New `targetResolver.lua` and `//eb targetmode new|classic` (default new): the enemy's-target name comes from the last hit, the game's target field and facing (front only, wraps correctly; the classic check also accepted an enemy facing directly away and missed on one side of the +/-pi seam). Engaged enemies targeting the party join the aggro rows early in new mode.
+- `//eb why`, `//eb targetlog`, `target_facing_tolerance`, `target_hit_seconds`; name-line switch fade with its own toggle and `preview switch`.
+- Factory ghost defaults follow Cioara's main bar on every bar; threshold 89; aggro rows stack down; subtarget shows target-of-target.
+- Tests: new `target_resolver_spec` and `targeting_spec`; stale default expectations updated in three specs. Live FFXI testing is pending.
