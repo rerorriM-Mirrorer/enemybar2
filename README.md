@@ -1,6 +1,6 @@
 # enemybar2
 
-Native FFXI target, subtarget, focus and aggro health bars for Windower4. Current working test build: **Batch24 Target1 targeting, 1.1.1-a.20261213.24** (retains Batch23 ghost threshold, Batch22 Cioara defaults and Batch21 native target hiding). Read `TESTING.md` first for installation, current checks and the cumulative test record.
+Native FFXI target, subtarget, focus and aggro health bars for Windower4. Current working test build: **Batch25 Target2 steadier targeting and bar fade-in, 1.1.1-a.20261213.25** (on top of the Batch24 known-good build on master). Read `TESTING.md` first for installation, current checks and the cumulative test record.
 
 The complete install contains no `data` directory. Overlay its `enemybar2` folder onto the installed addon and reload. Existing saved character settings always take precedence. Fresh-install defaults now follow Cioara's supplied 2026-11-10 effective appearance; coordinates are derived from each client's UI dimensions, not copied from the uploaded character-specific XML.
 
@@ -20,6 +20,14 @@ The answer is: a fresh hit on someone it still faces; but if the game already na
 - `//eb target_switch_fade [on/off]` (default on) and `//eb target_switch_duration <seconds>` (default 0.3): when the same enemy's target changes, the new name fades in and rises 4 pixels into place. `//eb preview switch [bar]` cycles a few names so you can judge it.
 
 `targetResolver.lua` has no Windower calls inside, so the same file can later be used by Trust.
+
+### Steadier answers (Batch25, Target2)
+
+After the first logs: a fresh hit now stands on its own, facing only counts once it has stayed on the same person for `target_facing_hold` seconds (default 0.6), and a name only goes blank after `target_blank_seconds` (default 1) with nothing supporting it. If the enemy steadily turns to someone else after its last hit, the name switches early (source `turning`). In `//eb why` a `?` after the facing name means it is not steady yet, and the game reading shows the raw `ti` number. The log adds `target_index` changes and, on each answer change, how far (in degrees) the enemy faced its last victim.
+
+## Bar fade-in (Batch25)
+
+Every bar fades in when it appears, and the target, subtarget and focus bars also fade in when they switch to a different enemy (aggro rows only when a row appears, since they re-sort by HP). On by default for every bar: `//eb fadein [on/off] [bar]`, `//eb fade_in_duration <seconds> [bar]` (default 0.3; 0 is instant). `//eb preview fade [bar]` shows a bar appearing three times. HP, ghost and kill previews still start fully visible so their timing can be judged on its own.
 
 ## Ghost-hit factory defaults from Cioara's main bar (Batch24)
 
@@ -358,3 +366,9 @@ The new default `death_spark_style vivid` uses fuller arms and a brighter releas
 - `//eb why`, `//eb targetlog`, `target_facing_tolerance`, `target_hit_seconds`; name-line switch fade with its own toggle and `preview switch`.
 - Factory ghost defaults follow Cioara's main bar on every bar; threshold 89; aggro rows stack down; subtarget shows target-of-target.
 - Tests: new `target_resolver_spec` and `targeting_spec`; stale default expectations updated in three specs. Live FFXI testing is pending.
+
+### 2026-12-13 — Batch25 Target2 steadier targeting and bar fade-in (`1.1.1-a.20261213.25`)
+
+- Resolver keeps a per-enemy memory: facing must hold 0.6 s (`target_facing_hold`), a fresh hit no longer needs facing, a steady turn after the last hit switches early (`turning`), and an answer blanks only after 1 s unsupported (`target_blank_seconds`). Logs gain raw `target_index` changes and the hit's facing angle; an enemy briefly out of view no longer logs "first seen" again.
+- Per-bar fade-in (`fadein`, `fade_in_duration`, on by default for every bar) and `preview fade`.
+- Tests: resolver spec rewritten for the memo rules (37 checks, including a flicker check), targeting spec 69 checks, fade-in and command checks. Live FFXI testing is pending.

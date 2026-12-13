@@ -1,3 +1,26 @@
+## Current Development Status — 2026-12-13 Batch25 (America/Chicago)
+
+- **Repo/branch:** `rerorriM-Mirrorer/enemybar2` / `test/target2-2026-12-13`, branched from master `0f25ee9` (Batch24, Live). Package: `EnemyBar2-1.1.1-a.20261213.25-Test25.zip` (cumulative since Batch23 1e76338's file set: same seven .lua files + README).
+- **installed_base:** `8c972b0` code (Test24, Live 2026-12-13).
+- **Why:** A's three logs (Clairvaux, Myrr, Cioara, 06:18-06:28): the game reading never had a value; answers flickered several times a second with four wasps around the party; steady facing came 0.9-2.4 s before the first hit on a new person. A's question: is the flicker a multi-enemy effect rather than wasps moving? Likely partly (more people inside each enemy's front cone, enemies turning to each attacker); the new log lines measure it (Inferred until the next logs).
+- **Changes:** resolver memo (`target_facing_hold` 0.6 s, `target_blank_seconds` 1 s, fresh hit stands alone, `turning` source); log/why show raw `ti` and the hit angle; log state survives brief gaps (10 s); per-bar `fade_in` (default on) and `fade_in_duration` (0.3 s), `preview fade`.
+- **Checks run (host):** `luac5.1 -p *.lua tests/*.lua` OK; 12/12 specs pass (`target_resolver_spec` 37, `targeting_spec` 69; `impact_commands_spec` and `distance_spec` updated for fade-in).
+- **Inferred, check live:** Windower's images and texts `:alpha()` with no argument returns the current alpha (the fade relies on it; nil is treated as 255).
+- **Live:** none yet for Batch25.
+- **Next:** A's next logs answer whether monsters ever have a `target_index`; then port the resolver into Trust.
+
+### Batch25 tests (live)
+
+- [ ] Load (`//lua u enemybar2`, `//lua l enemybar2`); `//eb status` shows `1.1.1-a.20261213.25`, a targeting line with `hold 0.6s` and `blank 1s`, and `fade in true 0.3s` on each bar.
+- [ ] Target an enemy: the main bar fades in. Switch straight to another enemy: it fades in again. `//eb preview fade` shows the same thing three times. Report if it should be faster/slower (`//eb fade_in_duration 0.2 all`).
+- [ ] Aggro rows: a new row fades in; rows trading places as HP changes do not blink.
+- [ ] With `//eb why` on in a multi-enemy fight: names should change far less often; a `?` after a facing name means not steady yet.
+- [ ] Watch the `ti` value in `//eb why`: is it always `nil`/`0` for monsters, or a number? Does it ever say `unresolved`?
+- [ ] HP, ghost and kill previews still start fully visible.
+- [ ] After a fight or two, send `data/logs/targets_<character>.log`.
+
+---
+
 ## Current Development Status — 2026-12-13 (America/Chicago)
 
 - **Repo/branch:** `rerorriM-Mirrorer/enemybar2` / `test/target-resolver-2026-12-13`, branched from `master` `d801f50` (docs only on top of Batch23 `1e76338`). Package: `EnemyBar2-1.1.1-a.20261213.24-Test24.zip`.
